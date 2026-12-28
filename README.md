@@ -1,7 +1,7 @@
 # OpenStick 镜像构建工具
 适用于基于 MSM8916 的 4G 调制解调器 USB 网卡的镜像构建工具
 
-本构建工具使用由 [postmarketOS](https://postmarketos.org/) 为高通 MSM8916 设备提供的预编译[内核](https://pkgs.postmarketos.org/package/v24.06/postmarketos/aarch64/linux-postmarketos-qcom-msm8916)。
+本构建工具使用由 [postmarketOS](https://postmarketos.org/) 为高通 MSM8916 设备提供的预编译[内核](https://pkgs.postmarketos.org/package/v26.06/postmarketos/aarch64/linux-postmarketos-qcom-msm8916)。
 
 > [!NOTE]
 > 此分支生成 `alpine` 镜像，如需 `debian` 镜像请使用 [main 分支](https://github.com/kinsamanka/OpenStick-Builder/tree/main)。
@@ -11,7 +11,7 @@
 已在 **Ubuntu 22.04** 上测试通过
 - 克隆仓库
   ```shell
-  git clone -b alpine --recurse-submodules https://github.com/kinsamanka/OpenStick-Builder.git
+  git clone -b alpine https://github.com/kinsamanka/OpenStick-Builder.git
   cd OpenStick-Builder/
   ```
 #### 快速构建
@@ -20,10 +20,21 @@
   cd OpenStick-Builder/
   sudo ./build.sh
   ```
+  默认按 **UFI001C**（`thwc-ufi001c`）生成。其他型号在后面加上型号名，例如：
+  ```shell
+  sudo ./build.sh thwc-uf896
+  ```
+  可用的型号：`thwc-ufi001c`、`thwc-uf896`、`yiming-uz801v3`、`thwc-ufi001b`、`thwc-ufi003`、`gexing-sp970`、`ufi-mf32`、`thwc-mf601sl`
 #### 详细步骤
 - 安装依赖
   ```shell
   sudo scripts/install_deps.sh
+  ```
+- 下载上游源码
+
+  从 [msm8916-mainline](https://github.com/msm8916-mainline) 下载最新的 lk2nd、qhypstub 和 qtestsign 到 `src/`。可用 `LK2ND_REF`、`QHYPSTUB_REF`、`QTESTSIGN_REF` 环境变量指定分支、标签或提交号来固定版本。
+  ```shell
+  sudo scripts/fetch_src.sh
   ```
 - 构建 hyp 和 lk2nd
 
@@ -142,16 +153,14 @@
   | 用户名 | root |
   | 密码 | root |
  
-- 如果你的设备不是基于 **UZ801**，请修改 `/boot/extlinux/extlinux.conf` 以使用正确的设备树：
+- 固件默认按 **UFI001C**（`thwc-ufi001c`）构建。如果刷到了别的型号上，可以修改 `/boot/extlinux/extlinux.conf` 换成对应的设备树：
   ```shell
-  sed -i 's/yiming-uz801v3/<BOARD>/' /boot/extlinux/extlinux.conf
+  sed -i 's/thwc-ufi001c/<BOARD>/' /boot/extlinux/extlinux.conf
   ```
 
   其中 `<BOARD>` 对应：
      - `thwc-uf896` 对应 **UF896** 板型
      - `thwc-ufi001c` 对应 **UFIxxx** 板型
-     - `jz01-45-v33` 对应 **JZxxx** 板型
-     - `fy-mf800` 对应 **MF800** 板型
 
 - 扩展 `rootfs` 分区至最大容量：
   ```shell

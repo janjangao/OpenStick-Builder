@@ -1,0 +1,266 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * THWC MF601SL_CT_V07 - 带电池的 MSM8916 4G MiFi
+ *
+ * 引脚布局取自 https://github.com/Evsdrg/UFI-debian-new-kernel 的
+ * boards/thwc-mf601sl/dts/msm8916-thwc-mf601sl-v07.dts（该项目在实机上验证过）。
+ *
+ * 和 UFI 系列的主要差别，所以没有复用 msm8916-ufi.dtsi：
+ *   - USB-ID 在 GPIO121（UFI 系列是 GPIO110）
+ *   - 指示灯是电池、4G、WiFi 各一对红绿灯，不是一颗 RGB
+ *   - 有电池（PM8916 LBC 充电 + BMS 电量计）和 microSD
+ *
+ * 来源项目标注的未确认项：
+ *   - 原厂固件里另有 WPS 键 GPIO107，这里没有启用
+ *   - 电池按 4.35V 规格描述，充电截止保守限制在 4.25V
+ */
+
+/dts-v1/;
+
+#include "msm8916-pm8916.dtsi"
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
+
+/ {
+	model = "THWC MF601SL_CT_V07 4G MiFi";
+	compatible = "thwc,mf601sl-v07", "qcom,msm8916";
+	chassis-type = "embedded";
+
+	aliases {
+		mmc0 = &sdhc_1; /* eMMC */
+		mmc1 = &sdhc_2; /* microSD */
+		serial0 = &blsp_uart2;
+	};
+
+	chosen {
+		stdout-path = "serial0";
+	};
+
+	battery: battery {
+		compatible = "simple-battery";
+		voltage-min-design-microvolt = <3000000>;
+		voltage-max-design-microvolt = <4350000>;
+		energy-full-design-microwatt-hours = <7980000>;
+		charge-full-design-microamp-hours = <2100000>;
+
+		ocv-capacity-celsius = <25>;
+		ocv-capacity-table-0 = <4350000 100>, <4300000 98>, <4250000 96>,
+				       <4200000 94>, <4100000 90>, <4050000 87>,
+				       <4000000 84>, <3950000 80>, <3900000 75>,
+				       <3850000 70>, <3800000 65>, <3750000 60>,
+				       <3700000 55>, <3650000 50>, <3600000 45>,
+				       <3550000 40>, <3500000 35>, <3450000 30>,
+				       <3400000 25>, <3350000 20>, <3300000 15>,
+				       <3250000 10>, <3200000 5>, <3150000 3>,
+				       <3100000 1>, <3000000 0>;
+	};
+
+	gpio-keys {
+		compatible = "gpio-keys";
+
+		pinctrl-0 = <&button_default>;
+		pinctrl-names = "default";
+
+		label = "GPIO Buttons";
+
+		button-restart {
+			label = "Restart";
+			gpios = <&tlmm 34 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_RESTART>;
+		};
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		pinctrl-0 = <&gpio_leds_default>;
+		pinctrl-names = "default";
+
+		led-battery-red {
+			color = <LED_COLOR_ID_RED>;
+			default-state = "off";
+			function = LED_FUNCTION_POWER;
+			gpios = <&tlmm 110 GPIO_ACTIVE_HIGH>;
+		};
+
+		led-battery-green {
+			color = <LED_COLOR_ID_GREEN>;
+			default-state = "on";
+			function = LED_FUNCTION_POWER;
+			gpios = <&tlmm 112 GPIO_ACTIVE_HIGH>;
+		};
+
+		led-wan-red {
+			color = <LED_COLOR_ID_RED>;
+			default-state = "off";
+			function = LED_FUNCTION_WAN;
+			gpios = <&tlmm 115 GPIO_ACTIVE_HIGH>;
+		};
+
+		led-wan-green {
+			color = <LED_COLOR_ID_GREEN>;
+			default-state = "off";
+			function = LED_FUNCTION_WAN;
+			gpios = <&tlmm 116 GPIO_ACTIVE_HIGH>;
+		};
+
+		led-wlan-red {
+			color = <LED_COLOR_ID_RED>;
+			default-state = "off";
+			function = LED_FUNCTION_WLAN;
+			gpios = <&tlmm 119 GPIO_ACTIVE_HIGH>;
+		};
+
+		led-wlan-green {
+			color = <LED_COLOR_ID_GREEN>;
+			default-state = "off";
+			function = LED_FUNCTION_WLAN;
+			gpios = <&tlmm 120 GPIO_ACTIVE_HIGH>;
+		};
+
+		/*
+		 * SIM 卡切换控制脚，不是灯。借用 gpio-leds 是为了能在
+		 * /sys/class/leds 下直接切换。默认选外置 SIM 卡槽。
+		 */
+		sim-sel {
+			label = "sim:sel";
+			default-state = "on";
+			gpios = <&tlmm 49 GPIO_ACTIVE_HIGH>;
+		};
+
+		sim-en {
+			label = "sim:en";
+			default-state = "off";
+			gpios = <&tlmm 24 GPIO_ACTIVE_HIGH>;
+		};
+
+		sim-sel2 {
+			label = "sim:sel2";
+			default-state = "off";
+			gpios = <&tlmm 50 GPIO_ACTIVE_HIGH>;
+		};
+
+		sim-en2 {
+			label = "sim:en2";
+			default-state = "off";
+			gpios = <&tlmm 51 GPIO_ACTIVE_HIGH>;
+		};
+	};
+
+	usb_id: usb-id {
+		compatible = "linux,extcon-usb-gpio";
+		id-gpios = <&tlmm 121 GPIO_ACTIVE_HIGH>;
+		pinctrl-0 = <&usb_id_default>;
+		pinctrl-names = "default";
+	};
+};
+
+&bam_dmux {
+	status = "okay";
+};
+
+&bam_dmux_dma {
+	status = "okay";
+};
+
+&blsp_uart2 {
+	status = "okay";
+};
+
+/* Remove &dsi_phy0 from clocks to make sure that gcc probes with display disabled */
+&gcc {
+	clocks = <&xo_board>, <&sleep_clk>, <0>, <0>, <0>, <0>, <0>;
+};
+
+&mba_mem {
+	status = "okay";
+};
+
+&mpss {
+	status = "okay";
+};
+
+&mpss_mem {
+	reg = <0x0 0x86800000 0x0 0x5500000>;
+	status = "okay";
+};
+
+&pm8916_bms {
+	status = "okay";
+
+	monitored-battery = <&battery>;
+	power-supplies = <&pm8916_charger>;
+};
+
+&pm8916_charger {
+	status = "okay";
+
+	qcom,fast-charge-safe-voltage = <4250000>;
+	qcom,fast-charge-safe-current = <500000>;
+
+	monitored-battery = <&battery>;
+};
+
+/* eMMC */
+&sdhc_1 {
+	status = "okay";
+};
+
+/* microSD */
+&sdhc_2 {
+	status = "okay";
+};
+
+&usb {
+	status = "okay";
+	extcon = <&usb_id>, <&usb_id>;
+};
+
+&usb_hs_phy {
+	v1p8-supply = <&pm8916_l7>;
+	v3p3-supply = <&pm8916_l13>;
+	extcon = <&usb_id>;
+};
+
+&wcnss {
+	status = "okay";
+};
+
+&wcnss_iris {
+	compatible = "qcom,wcn3620";
+};
+
+&wcnss_mem {
+	status = "okay";
+};
+
+&tlmm {
+	button_default: button-default-state {
+		pins = "gpio34";
+		function = "gpio";
+
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+
+	gpio_leds_default: gpio-leds-default-state {
+		pins = "gpio24", "gpio49", "gpio50", "gpio51",
+		       "gpio110", "gpio112", "gpio115", "gpio116",
+		       "gpio119", "gpio120";
+		function = "gpio";
+
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	usb_id_default: usb-id-default-state {
+		pins = "gpio121";
+		function = "gpio";
+
+		drive-strength = <8>;
+		input-enable;
+		bias-pull-up;
+	};
+};

@@ -1,120 +1,203 @@
 // SPDX-License-Identifier: GPL-2.0-only
+/*
+ * MF32_MB_V02 - 带电池的 MSM8916 4G MiFi
+ *
+ * 引脚布局取自 https://github.com/Evsdrg/UFI-debian-new-kernel 的
+ * boards/thwc-mf32/dts/msm8916-thwc-mf32.dts。该项目在实机上逐个点亮校准过
+ * 指示灯（boards/thwc-mf32/LED-SCHEME.md）。
+ *
+ * 指示灯都是单色、只有亮灭两态，没有 RGB：
+ *   - 4G 蓝灯 GPIO71，4G 红灯 GPIO72，WiFi 蓝灯 GPIO73
+ *   - 电量条四颗，从低到高依次是 GPIO0、91、1、100
+ *   原厂设备树里的 GPIO70 和 GPIO32 实测没有焊灯珠，这里不驱动。
+ *
+ * 未确认项：
+ *   - 按键取自来源项目的设备树（恢复出厂键 GPIO37、WPS 键 GPIO27），但该项目
+ *     另一份文档写的是 GPIO34 的 Restart 键，两者不一致
+ *   - 电池按 4.35V 规格描述，充电截止保守限制在 4.25V
+ */
 
 /dts-v1/;
 
-#include "msm8916-ufi.dtsi"
+#include "msm8916-pm8916.dtsi"
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
 
 / {
-	model = "ufi-mf32 4G Modem Stick";
+	model = "MF32_MB_V02 4G MiFi";
 	compatible = "thwc,ufi-mf32", "qcom,msm8916";
+	chassis-type = "embedded";
 
-    battery: battery {
+	aliases {
+		mmc0 = &sdhc_1; /* eMMC */
+		mmc1 = &sdhc_2; /* microSD */
+		serial0 = &blsp_uart2;
+	};
+
+	chosen {
+		stdout-path = "serial0";
+	};
+
+	battery: battery {
 		compatible = "simple-battery";
-		voltage-min-design-microvolt = <3400000>;
+		voltage-min-design-microvolt = <3000000>;
 		voltage-max-design-microvolt = <4350000>;
+		energy-full-design-microwatt-hours = <7980000>;
 		charge-full-design-microamp-hours = <2100000>;
 
 		ocv-capacity-celsius = <25>;
-		ocv-capacity-table-0 = < 4327000 100 >,
-			< 4264000 95 >,
-			< 4187000 90 >,
-			< 4119000 85 >,
-			< 4069000 80 >,
-			< 4022000 75 >,
-			< 3964000 70 >,
-			< 3624000 65 >,
-			< 3890000 60 >,
-			< 3853000 55 >,
-			< 3801000 50 >,
-			< 3778000 45 >,
-			< 3769000 40 >,
-			< 3766000 35 >,
-			< 3760000 30 >,
-			< 3721000 25 >,
-			< 3660000 20 >,
-			< 3608000 16 >,
-			< 3579000 13 >,
-			< 3563000 11 >,
-			< 3548000 10 >,
-			< 3531000 9 >,
-			< 3520000 8 >,
-			< 3514000 7 >,
-			< 3502000 6 >,
-			< 3495000 5 >,
-			< 3489000 4 >,
-			< 3475000 3 >,
-			< 3460000 2 >,
-			< 3444000 1 >,
-			< 3400000 0 >;
+		ocv-capacity-table-0 = <4350000 100>, <4300000 98>, <4250000 96>,
+				       <4200000 94>, <4100000 90>, <4050000 87>,
+				       <4000000 84>, <3950000 80>, <3900000 75>,
+				       <3850000 70>, <3800000 65>, <3750000 60>,
+				       <3700000 55>, <3650000 50>, <3600000 45>,
+				       <3550000 40>, <3500000 35>, <3450000 30>,
+				       <3400000 25>, <3350000 20>, <3300000 15>,
+				       <3250000 10>, <3200000 5>, <3150000 3>,
+				       <3100000 1>, <3000000 0>;
 	};
 
+	gpio-keys {
+		compatible = "gpio-keys";
+
+		pinctrl-0 = <&button_default>;
+		pinctrl-names = "default";
+
+		label = "GPIO Buttons";
+
+		button-restart {
+			label = "Restart";
+			gpios = <&tlmm 37 GPIO_ACTIVE_HIGH>;
+			linux,code = <KEY_RESTART>;
+			debounce-interval = <60>;
+		};
+
+		button-wps {
+			label = "WPS";
+			gpios = <&tlmm 27 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_WPS_BUTTON>;
+			debounce-interval = <60>;
+		};
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		pinctrl-0 = <&gpio_leds_default>;
+		pinctrl-names = "default";
+
+		led-wan-blue {
+			color = <LED_COLOR_ID_BLUE>;
+			default-state = "off";
+			function = LED_FUNCTION_WAN;
+			gpios = <&tlmm 71 GPIO_ACTIVE_HIGH>;
+		};
+
+		led-wan-red {
+			color = <LED_COLOR_ID_RED>;
+			default-state = "off";
+			function = LED_FUNCTION_WAN;
+			gpios = <&tlmm 72 GPIO_ACTIVE_HIGH>;
+		};
+
+		led-wlan {
+			color = <LED_COLOR_ID_BLUE>;
+			default-state = "off";
+			function = LED_FUNCTION_WLAN;
+			gpios = <&tlmm 73 GPIO_ACTIVE_HIGH>;
+		};
+
+		bat_1 {
+			label = "bat_1";
+			default-state = "off";
+			gpios = <&tlmm 0 GPIO_ACTIVE_HIGH>;
+		};
+
+		bat_2 {
+			label = "bat_2";
+			default-state = "off";
+			gpios = <&tlmm 91 GPIO_ACTIVE_HIGH>;
+		};
+
+		bat_3 {
+			label = "bat_3";
+			default-state = "off";
+			gpios = <&tlmm 1 GPIO_ACTIVE_HIGH>;
+		};
+
+		bat_4 {
+			label = "bat_4";
+			default-state = "off";
+			gpios = <&tlmm 100 GPIO_ACTIVE_HIGH>;
+		};
+
+		/*
+		 * SIM 卡控制脚，不是灯。借用 gpio-leds 是为了能在 /sys/class/leds
+		 * 下直接切换。default-state 用 keep，保持引导程序设好的选卡状态。
+		 */
+		esim1-en {
+			label = "esim1_en";
+			default-state = "keep";
+			gpios = <&tlmm 119 GPIO_ACTIVE_HIGH>;
+		};
+
+		esim2-en {
+			label = "esim2_en";
+			default-state = "keep";
+			gpios = <&tlmm 14 GPIO_ACTIVE_HIGH>;
+		};
+
+		esim3-en {
+			label = "esim3_en";
+			default-state = "keep";
+			gpios = <&tlmm 12 GPIO_ACTIVE_HIGH>;
+		};
+
+		sim-hotplug {
+			label = "sim_hotplug";
+			default-state = "keep";
+			gpios = <&tlmm 114 GPIO_ACTIVE_HIGH>;
+		};
+	};
+
+	usb_id: usb-id {
+		compatible = "linux,extcon-usb-gpio";
+		id-gpios = <&tlmm 110 GPIO_ACTIVE_HIGH>;
+		pinctrl-0 = <&usb_id_default>;
+		pinctrl-names = "default";
+	};
 };
 
-&button_restart {
-	gpios = <&tlmm 34 GPIO_ACTIVE_LOW>;
+&bam_dmux {
+	status = "okay";
 };
 
-&led_r {
-	gpios = <&tlmm 28 GPIO_ACTIVE_HIGH>;
+&bam_dmux_dma {
+	status = "okay";
 };
 
-&led_g {
-	gpios = <&tlmm 30 GPIO_ACTIVE_HIGH>;
+&blsp_uart2 {
+	status = "okay";
 };
 
-&led_b {
-	gpios = <&tlmm 29 GPIO_ACTIVE_HIGH>;
+/* Remove &dsi_phy0 from clocks to make sure that gcc probes with display disabled */
+&gcc {
+	clocks = <&xo_board>, <&sleep_clk>, <0>, <0>, <0>, <0>, <0>;
 };
 
-&leds {
-	bat_1 {
-		label = "bat_1";
-		color = <LED_COLOR_ID_BLUE>;
-		default-state = "off";
-		gpios = <&tlmm 19 GPIO_ACTIVE_HIGH>;
-	};
-
-	bat_2 {
-		label = "bat_2";
-		color = <LED_COLOR_ID_BLUE>;
-		default-state = "off";
-		gpios = <&tlmm 22 GPIO_ACTIVE_HIGH>;
-	};
-
-	bat_3 {
-		label = "bat_3";
-		color = <LED_COLOR_ID_BLUE>;
-		default-state = "off";
-		gpios = <&tlmm 21 GPIO_ACTIVE_HIGH>;
-	};
-
-	bat_4 {
-		label = "bat_4";
-		color = <LED_COLOR_ID_BLUE>;
-		default-state = "off";
-		gpios = <&tlmm 20 GPIO_ACTIVE_HIGH>;
-	};
-
-	wifi_s: wifi_s {
-		color = <LED_COLOR_ID_BLUE>;
-		default-state = "off";
-		function = LED_FUNCTION_WLAN;
-		gpios = <&tlmm 27 GPIO_ACTIVE_HIGH>;
-	};
+&mba_mem {
+	status = "okay";
 };
 
 &mpss {
-	pinctrl-0 = <&sim_ctrl_default>;
-	pinctrl-names = "default";
+	status = "okay";
 };
 
-&button_default {
-	pins = "gpio34";
-	bias-pull-up;
-};
-
-&gpio_leds_default {
-	pins = "gpio19", "gpio20", "gpio21", "gpio22", "gpio27", "gpio28", "gpio29", "gpio30";
+&mpss_mem {
+	reg = <0x0 0x86800000 0x0 0x5500000>;
+	status = "okay";
 };
 
 &pm8916_bms {
@@ -127,45 +210,89 @@
 &pm8916_charger {
 	status = "okay";
 
-	qcom,vdd-safe = <4380000>;
-	qcom,ibat-safe = <1000000>;
+	qcom,fast-charge-safe-voltage = <4250000>;
+	qcom,fast-charge-safe-current = <700000>;
 
 	monitored-battery = <&battery>;
 };
 
+&pm8916_vib {
+	status = "okay";
+};
+
+/* eMMC */
+&sdhc_1 {
+	status = "okay";
+};
+
+/* microSD */
 &sdhc_2 {
+	pinctrl-0 = <&sdc2_default &sdc2_cd_default>;
+	pinctrl-1 = <&sdc2_sleep &sdc2_cd_default>;
+	pinctrl-names = "default", "sleep";
+
+	cd-gpios = <&tlmm 38 GPIO_ACTIVE_LOW>;
+
 	status = "okay";
 };
 
 &usb {
 	dr_mode = "otg";
-	extcon = <&pm8916_charger>, <&usb_id>;
+	extcon = <&usb_id>, <&usb_id>;
+	status = "okay";
 };
 
 &usb_hs_phy {
-	extcon = <&pm8916_charger>;
+	v1p8-supply = <&pm8916_l7>;
+	v3p3-supply = <&pm8916_l13>;
+	extcon = <&usb_id>;
 };
 
-/* This selects the external SIM card slot by default */
+&wcnss {
+	status = "okay";
+};
+
+&wcnss_iris {
+	compatible = "qcom,wcn3620";
+};
+
+&wcnss_mem {
+	status = "okay";
+};
+
 &tlmm {
-	sim_ctrl_default: sim-ctrl-default-state {
-		esim-sel-pins {
-			pins = "gpio50", "gpio51";
-			bias-disable;
-			output-low;
-		};
+	button_default: button-default-state {
+		pins = "gpio27", "gpio37";
+		function = "gpio";
 
-		sim-en-pins {
-			pins = "gpio24";
-			bias-disable;
-			output-low;
-		};
-
-		sim-sel-pins {
-			pins = "gpio49";
-			bias-disable;
-			output-high;
-		};
+		drive-strength = <2>;
+		bias-pull-up;
 	};
 
+	gpio_leds_default: gpio-leds-default-state {
+		pins = "gpio0", "gpio1", "gpio12", "gpio14",
+		       "gpio71", "gpio72", "gpio73", "gpio91",
+		       "gpio100", "gpio114", "gpio119";
+		function = "gpio";
+
+		drive-strength = <8>;
+		bias-disable;
+	};
+
+	sdc2_cd_default: sdc2-cd-default-state {
+		pins = "gpio38";
+		function = "gpio";
+
+		drive-strength = <2>;
+		bias-pull-up;
+	};
+
+	usb_id_default: usb-id-default-state {
+		pins = "gpio110";
+		function = "gpio";
+
+		drive-strength = <8>;
+		input-enable;
+		bias-pull-up;
+	};
 };

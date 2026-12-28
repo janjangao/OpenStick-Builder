@@ -38,13 +38,12 @@ dd if=${TMPDIR}/gpt.img of=files/gpt_both0.bin bs=512 count=34
 dd if=${TMPDIR}/gpt.img bs=512 skip=2 count=32 >> files/gpt_both0.bin
 dd if=${TMPDIR}/gpt.img bs=512 skip=350241 >> files/gpt_both0.bin
 
-# extract Qualcom firmware
-wget -P ${TMPDIR} http://releases.linaro.org/96boards/dragonboard410c/linaro/rescue/21.12/dragonboard-410c-bootloader-emmc-linux-176.zip
-
-unzip -o -j -d files/ ${TMPDIR}/dragonboard-410c-bootloader-emmc-linux-176.zip \
-    dragonboard-410c-bootloader-emmc-linux-176/rpm.mbn \
-    dragonboard-410c-bootloader-emmc-linux-176/sbl1.mbn \
-    dragonboard-410c-bootloader-emmc-linux-176/tz.mbn
+# 高通闭源固件（sbl1、rpm、tz）取自 DragonBoard 410c 的最后一版引导固件包，
+# 上游下载站已下线，所以直接存放在仓库里，来源见 firmware/dragonboard410c/README.md
+cp firmware/dragonboard410c/rpm.mbn \
+   firmware/dragonboard410c/sbl1.mbn \
+   firmware/dragonboard410c/tz.mbn \
+   files/
 
 cleanup() {
     rm -rf ${TMPDIR}

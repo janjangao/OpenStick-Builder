@@ -9,25 +9,34 @@ on:
         default: 'thwc-ufi001c'
         type: choice
         options:
-          - fy-mf800
-          - generic-m9s
-          - generic-mf68e
-          - generic-uf02
           - gexing-sp970
-          - gexing-sp970v10
-          - gexing-sp970v11
-          - jz01-45-v33
-          - thwc-jz02v10
-          - thwc-qrzl903
+          - thwc-mf601sl
           - thwc-uf896
           - thwc-ufi001b
           - thwc-ufi001c
           - thwc-ufi003
-          - thwc-ufi103s
-          - thwc-w001
           - ufi-mf32
-          - xinxun-wf2
           - yiming-uz801v3
+      pmos_release:
+        description: 'postmarketOS 版本，决定内核版本（v26.06 及以后，如 v26.12、edge），Alpine 版本自动对应'
+        required: false
+        default: 'v26.06'
+        type: string
+      lk2nd_ref:
+        description: 'lk2nd 版本（分支/标签/提交号），留空使用上游最新'
+        required: false
+        default: ''
+        type: string
+      qhypstub_ref:
+        description: 'qhypstub 版本，留空使用上游最新'
+        required: false
+        default: ''
+        type: string
+      qtestsign_ref:
+        description: 'qtestsign 版本，留空使用上游最新'
+        required: false
+        default: ''
+        type: string
 
 jobs:
   build:
@@ -37,34 +46,44 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: true
 
-      - name: 修复 lk2nd 符号链接
+      - name: 下载上游源码
+        id: src
+        env:
+          LK2ND_REF: ${{ github.event.inputs.lk2nd_ref }}
+          QHYPSTUB_REF: ${{ github.event.inputs.qhypstub_ref }}
+          QTESTSIGN_REF: ${{ github.event.inputs.qtestsign_ref }}
         run: |
-          rm -f src/lk2nd/lk2nd/device/dts/include/dt-bindings
-          ln -s ../../../include/dt-bindings src/lk2nd/lk2nd/device/dts/include/dt-bindings
-          rm -f src/lk2nd/lk2nd/include/dt-bindings/lk2nd/key-codes.h
-          ln -s ../../../../include/dev/key-codes.h src/lk2nd/lk2nd/include/dt-bindings/lk2nd/key-codes.h
+          sh -e scripts/fetch_src.sh
+          for m in lk2nd qhypstub qtestsign; do
+            echo "$m=$(git -C src/$m rev-parse --short=10 HEAD)" >> "$GITHUB_OUTPUT"
+          done
 
       - name: 安装依赖
         run: sudo sh -e scripts/install_deps.sh
 
       - name: 编译 hyp 和 aboot 固件
-        run: sudo sh -e scripts/build_hyp_aboot.sh
+        env:
+          BOARD: ${{ github.event.inputs.board }}
+        run: sudo BOARD="$BOARD" sh -e scripts/build_hyp_aboot.sh
 
       - name: 提取 MSM8916 固件
         run: sudo sh -e scripts/extract_fw.sh
 
       - name: 创建根文件系统
-        run: sudo sh -e scripts/alpine_rootfs.sh
+        id: rootfs
+        env:
+          PMOS_RELEASE: ${{ github.event.inputs.pmos_release }}
+          BOARD: ${{ github.event.inputs.board }}
+        run: |
+          sudo PMOS_RELEASE="$PMOS_RELEASE" BOARD="$BOARD" sh -e scripts/alpine_rootfs.sh
+          echo "alpine=$(cat rootfs/etc/alpine-release)" >> "$GITHUB_OUTPUT"
+          echo "kernel=$(cat rootfs/usr/share/kernel/*/kernel.release)" >> "$GITHUB_OUTPUT"
+          echo "pmos=${PMOS_RELEASE:-v26.06}" >> "$GITHUB_OUTPUT"
 
       - name: 设置硬件设备树
         run: |
-          # 更新 extlinux.conf 使用正确的设备树
-          sudo sed -i 's|fdt /dtbs/qcom/msm8916-.*\.dtb|fdt /dtbs/qcom/msm8916-${{ github.event.inputs.board }}.dtb|' \
-            rootfs/boot/extlinux/extlinux.conf
-          echo "extlinux.conf 已更新："
+          # extlinux.conf 已由 alpine_rootfs.sh 按所选型号生成
           cat rootfs/boot/extlinux/extlinux.conf
 
           # 只保留当前设备需要的 dtb，删除其余所有 msm8916 dtb
@@ -105,16 +124,19 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           tag_name: ${{ github.event.inputs.board }}-${{ github.run_number }}
-          name: "OpenStick Alpine | ${{ github.event.inputs.board }} (${{ github.event.inputs.board == 'thwc-uf896' && 'UF896' || github.event.inputs.board == 'thwc-ufi001c' && 'UFIxxx' || github.event.inputs.board == 'jz01-45-v33' && 'JZxxx' || github.event.inputs.board == 'fy-mf800' && 'MF800' || github.event.inputs.board == 'generic-m9s' && 'M9S' || github.event.inputs.board == 'generic-mf68e' && 'MF68E' || github.event.inputs.board == 'generic-uf02' && 'UF02' || github.event.inputs.board == 'gexing-sp970' && 'SP970' || github.event.inputs.board == 'gexing-sp970v10' && 'SP970V10' || github.event.inputs.board == 'gexing-sp970v11' && 'SP970V11' || github.event.inputs.board == 'thwc-jz02v10' && 'JZ02V10' || github.event.inputs.board == 'thwc-qrzl903' && 'QRZL903' || github.event.inputs.board == 'thwc-ufi001b' && 'UFI001B' || github.event.inputs.board == 'thwc-ufi003' && 'UFI003' || github.event.inputs.board == 'thwc-ufi103s' && 'UFI103S' || github.event.inputs.board == 'thwc-w001' && 'W001' || github.event.inputs.board == 'ufi-mf32' && 'MF32' || github.event.inputs.board == 'xinxun-wf2' && 'WF2' || github.event.inputs.board }}) | #${{ github.run_number }}"
+          name: "OpenStick Alpine | ${{ github.event.inputs.board }} (${{ github.event.inputs.board == 'thwc-uf896' && 'UF896' || github.event.inputs.board == 'thwc-ufi001c' && 'UFIxxx' || github.event.inputs.board == 'gexing-sp970' && 'SP970 / SP970V10 / SP970V11' || github.event.inputs.board == 'thwc-ufi001b' && 'UFI001B' || github.event.inputs.board == 'thwc-ufi003' && 'UFI003 / UFI103S / W001 / QRZL903' || github.event.inputs.board == 'ufi-mf32' && 'MF32' || github.event.inputs.board == 'thwc-mf601sl' && 'MF601SL' || github.event.inputs.board }}) | #${{ github.run_number }}"
           body: |
             ## 📦 OpenStick Alpine Linux 固件
 
             | 项目 | 内容 |
             |------|------|
-            | 🔧 硬件型号 | `${{ github.event.inputs.board }}` (${{ github.event.inputs.board == 'thwc-uf896' && 'UF896' || github.event.inputs.board == 'thwc-ufi001c' && 'UFIxxx' || github.event.inputs.board == 'jz01-45-v33' && 'JZxxx' || github.event.inputs.board == 'fy-mf800' && 'MF800' || github.event.inputs.board == 'generic-m9s' && 'M9S' || github.event.inputs.board == 'generic-mf68e' && 'MF68E' || github.event.inputs.board == 'generic-uf02' && 'UF02' || github.event.inputs.board == 'gexing-sp970' && 'SP970' || github.event.inputs.board == 'gexing-sp970v10' && 'SP970V10' || github.event.inputs.board == 'gexing-sp970v11' && 'SP970V11' || github.event.inputs.board == 'thwc-jz02v10' && 'JZ02V10' || github.event.inputs.board == 'thwc-qrzl903' && 'QRZL903' || github.event.inputs.board == 'thwc-ufi001b' && 'UFI001B' || github.event.inputs.board == 'thwc-ufi003' && 'UFI003' || github.event.inputs.board == 'thwc-ufi103s' && 'UFI103S' || github.event.inputs.board == 'thwc-w001' && 'W001' || github.event.inputs.board == 'ufi-mf32' && 'MF32' || github.event.inputs.board == 'xinxun-wf2' && 'WF2' || github.event.inputs.board }}) |
+            | 🔧 硬件型号 | `${{ github.event.inputs.board }}` (${{ github.event.inputs.board == 'thwc-uf896' && 'UF896' || github.event.inputs.board == 'thwc-ufi001c' && 'UFIxxx' || github.event.inputs.board == 'gexing-sp970' && 'SP970 / SP970V10 / SP970V11' || github.event.inputs.board == 'thwc-ufi001b' && 'UFI001B' || github.event.inputs.board == 'thwc-ufi003' && 'UFI003 / UFI103S / W001 / QRZL903' || github.event.inputs.board == 'ufi-mf32' && 'MF32' || github.event.inputs.board == 'thwc-mf601sl' && 'MF601SL' || github.event.inputs.board }}) |
             |  构建编号 | #${{ github.run_number }} |
-            | 🐧 系统 | Alpine Linux v3.20 |
-            | 📡 内核 | postmarketos-qcom-msm8916 |
+            | 🐧 系统 | Alpine Linux ${{ steps.rootfs.outputs.alpine }} |
+            | 📡 内核 | postmarketos-qcom-msm8916 `${{ steps.rootfs.outputs.kernel }}`（postmarketOS ${{ steps.rootfs.outputs.pmos }}） |
+            | 🥾 lk2nd | `${{ steps.src.outputs.lk2nd }}` |
+            | 🥾 qhypstub | `${{ steps.src.outputs.qhypstub }}` |
+            | 🥾 qtestsign | `${{ steps.src.outputs.qtestsign }}` |
 
             ## 🔑 登录信息
 
