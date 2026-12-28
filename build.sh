@@ -1,9 +1,13 @@
 #!/bin/sh -e
 
-# 用法: sudo ./build.sh [设备型号]
-# 设备型号决定启动用的设备树，默认 thwc-ufi001c
+# 用法: sudo ./build.sh [设备型号...]
+#   sudo ./build.sh                            默认 thwc-ufi001c
+#   sudo ./build.sh thwc-uf896                 单个型号
+#   sudo ./build.sh thwc-ufi001c thwc-ufi003   多个型号
+#   sudo ./build.sh all                        全部型号
+# 通用部分（rootfs 等）只构建一次，产物在 files/<型号>/ 下。
 if [ -n "$1" ]; then
-    export BOARD=$1
+    export BOARDS="$*"
 fi
 
 echo "Install dependencies\n"

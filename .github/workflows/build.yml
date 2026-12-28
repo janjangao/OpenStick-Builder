@@ -4,11 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       board:
-        description: '选择硬件型号'
+        description: '选择硬件型号（all 为全部型号，通用部分只构建一次）'
         required: true
         default: 'thwc-ufi001c'
         type: choice
         options:
+          - all
           - gexing-sp970
           - thwc-mf601sl
           - thwc-uf896
@@ -22,37 +23,51 @@ on:
         required: false
         default: 'v26.06'
         type: string
-      lk2nd_ref:
-        description: 'lk2nd 版本（分支/标签/提交号），留空使用上游最新'
+      release:
+        description: '发布为 Release（不勾选则只上传构建产物，保留 7 天）'
         required: false
-        default: ''
-        type: string
-      qhypstub_ref:
-        description: 'qhypstub 版本，留空使用上游最新'
-        required: false
-        default: ''
-        type: string
-      qtestsign_ref:
-        description: 'qtestsign 版本，留空使用上游最新'
-        required: false
-        default: ''
-        type: string
+        default: false
+        type: boolean
+
+# 同一型号的构建排队执行，避免两次运行抢同一个 Release 标签
+concurrency:
+  group: build-${{ inputs.board }}
+  cancel-in-progress: false
+
+env:
+  # 单个型号或 all，脚本里由 scripts/boards.sh 展开
+  BOARDS: ${{ inputs.board }}
+  PMOS_RELEASE: ${{ inputs.pmos_release || 'v26.06' }}
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # ARM 原生 runner：rootfs 是 aarch64 的，chroot 里的命令直接执行，不用经过 qemu 模拟
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
     permissions:
       contents: write
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+
+      - name: 型号显示名
+        id: board
+        run: |
+          case "$BOARDS" in
+            all)           label='全部型号' ;;
+            gexing-sp970)  label='SP970 / SP970V10 / SP970V11' ;;
+            thwc-mf601sl)  label='MF601SL' ;;
+            thwc-uf896)    label='UF896' ;;
+            thwc-ufi001b)  label='UFI001B' ;;
+            thwc-ufi001c)  label='UFIxxx' ;;
+            thwc-ufi003)   label='UFI003 / UFI103S / W001 / QRZL903' ;;
+            ufi-mf32)      label='MF32' ;;
+            *)             label="$BOARDS" ;;
+          esac
+          echo "label=$label" >> "$GITHUB_OUTPUT"
 
       - name: 下载上游源码
         id: src
-        env:
-          LK2ND_REF: ${{ github.event.inputs.lk2nd_ref }}
-          QHYPSTUB_REF: ${{ github.event.inputs.qhypstub_ref }}
-          QTESTSIGN_REF: ${{ github.event.inputs.qtestsign_ref }}
         run: |
           sh -e scripts/fetch_src.sh
           for m in lk2nd qhypstub qtestsign; do
@@ -63,105 +78,54 @@ jobs:
         run: sudo sh -e scripts/install_deps.sh
 
       - name: 编译 hyp 和 aboot 固件
-        env:
-          BOARD: ${{ github.event.inputs.board }}
-        run: sudo BOARD="$BOARD" sh -e scripts/build_hyp_aboot.sh
+        run: sudo BOARDS="$BOARDS" sh -e scripts/build_hyp_aboot.sh
 
       - name: 提取 MSM8916 固件
         run: sudo sh -e scripts/extract_fw.sh
 
       - name: 创建根文件系统
         id: rootfs
-        env:
-          PMOS_RELEASE: ${{ github.event.inputs.pmos_release }}
-          BOARD: ${{ github.event.inputs.board }}
         run: |
-          sudo PMOS_RELEASE="$PMOS_RELEASE" BOARD="$BOARD" sh -e scripts/alpine_rootfs.sh
+          sudo PMOS_RELEASE="$PMOS_RELEASE" BOARDS="$BOARDS" sh -e scripts/alpine_rootfs.sh
           echo "alpine=$(cat rootfs/etc/alpine-release)" >> "$GITHUB_OUTPUT"
           echo "kernel=$(cat rootfs/usr/share/kernel/*/kernel.release)" >> "$GITHUB_OUTPUT"
-          echo "pmos=${PMOS_RELEASE:-v26.06}" >> "$GITHUB_OUTPUT"
-
-      - name: 设置硬件设备树
-        run: |
-          # extlinux.conf 已由 alpine_rootfs.sh 按所选型号生成
-          cat rootfs/boot/extlinux/extlinux.conf
-
-          # 只保留当前设备需要的 dtb，删除其余所有 msm8916 dtb
-          sudo find rootfs/boot/dtbs/qcom/ -name "*.dtb" \
-            ! -name "msm8916-${{ github.event.inputs.board }}.dtb" \
-            -delete
-          echo "保留的 dtb 文件："
-          ls rootfs/boot/dtbs/qcom/
-
-          # 重新打包 tgz，确保 build_images.sh 使用更新后的内容
-          sudo tar cpzf alpine_rootfs.tgz \
-            --exclude="root/*" \
-            --exclude="usr/bin/qemu-aarch64-static" \
-            -C rootfs .
 
       - name: 打包镜像
-        run: sudo sh -e scripts/build_images.sh
+        run: sudo BOARDS="$BOARDS" sh -e scripts/build_images.sh
 
-      - name: 复制刷机脚本
-        run: sudo cp -r 刷机脚本/. files/
-
-      - name: 打包为 zip
+      # 每个型号一个压缩包，里面是该型号完整的一套刷机文件
+      - name: 打包为 tar.gz
         run: |
-          cd files
-          zip -r ../openstick-alpine-${{ github.event.inputs.board }}.zip .
-          cd ..
-          ls -lh openstick-alpine-${{ github.event.inputs.board }}.zip
+          for dir in files/*/; do
+            board=$(basename "$dir")
+            tar czf "openstick-alpine-$board.tar.gz" -C "$dir" .
+          done
+          ls -lh openstick-alpine-*.tar.gz
 
       - name: 上传构建产物
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: openstick-alpine-${{ github.event.inputs.board }}
-          path: files/
+          name: openstick-alpine-${{ inputs.board }}
+          path: openstick-alpine-*.tar.gz
           retention-days: 7
+          if-no-files-found: error
 
       - name: 发布 Release
-        uses: softprops/action-gh-release@v2
+        if: inputs.release
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          tag_name: ${{ github.event.inputs.board }}-${{ github.run_number }}
-          name: "OpenStick Alpine | ${{ github.event.inputs.board }} (${{ github.event.inputs.board == 'thwc-uf896' && 'UF896' || github.event.inputs.board == 'thwc-ufi001c' && 'UFIxxx' || github.event.inputs.board == 'gexing-sp970' && 'SP970 / SP970V10 / SP970V11' || github.event.inputs.board == 'thwc-ufi001b' && 'UFI001B' || github.event.inputs.board == 'thwc-ufi003' && 'UFI003 / UFI103S / W001 / QRZL903' || github.event.inputs.board == 'ufi-mf32' && 'MF32' || github.event.inputs.board == 'thwc-mf601sl' && 'MF601SL' || github.event.inputs.board }}) | #${{ github.run_number }}"
+          tag_name: ${{ inputs.board }}-${{ github.run_number }}
+          name: "OpenStick Alpine | ${{ inputs.board }} (${{ steps.board.outputs.label }}) | #${{ github.run_number }}"
           body: |
             ## 📦 OpenStick Alpine Linux 固件
 
             | 项目 | 内容 |
             |------|------|
-            | 🔧 硬件型号 | `${{ github.event.inputs.board }}` (${{ github.event.inputs.board == 'thwc-uf896' && 'UF896' || github.event.inputs.board == 'thwc-ufi001c' && 'UFIxxx' || github.event.inputs.board == 'gexing-sp970' && 'SP970 / SP970V10 / SP970V11' || github.event.inputs.board == 'thwc-ufi001b' && 'UFI001B' || github.event.inputs.board == 'thwc-ufi003' && 'UFI003 / UFI103S / W001 / QRZL903' || github.event.inputs.board == 'ufi-mf32' && 'MF32' || github.event.inputs.board == 'thwc-mf601sl' && 'MF601SL' || github.event.inputs.board }}) |
-            |  构建编号 | #${{ github.run_number }} |
+            | 🔧 硬件型号 | `${{ inputs.board }}` (${{ steps.board.outputs.label }}) |
             | 🐧 系统 | Alpine Linux ${{ steps.rootfs.outputs.alpine }} |
-            | 📡 内核 | postmarketos-qcom-msm8916 `${{ steps.rootfs.outputs.kernel }}`（postmarketOS ${{ steps.rootfs.outputs.pmos }}） |
-            | 🥾 lk2nd | `${{ steps.src.outputs.lk2nd }}` |
-            | 🥾 qhypstub | `${{ steps.src.outputs.qhypstub }}` |
-            | 🥾 qtestsign | `${{ steps.src.outputs.qtestsign }}` |
+            | 📡 内核 | postmarketos-qcom-msm8916 `${{ steps.rootfs.outputs.kernel }}`（postmarketOS ${{ env.PMOS_RELEASE }}） |
 
-            ## 🔑 登录信息
-
-            | 项目 | 账号 | 密码 |
-            |------|------|------|
-            | 用户名 | root | root |
-
-
-            ## 🌐 网络信息
-
-            **USB 网络（数据线连接电脑）**
-
-            | 项目 | 内容 |
-            |------|------|
-            | 设备 IP | `192.168.42.1` |
-
-            **WiFi 热点**
-
-            | 项目 | 内容 |
-            |------|------|
-            | SSID | `Openstick` |
-            | 密码 | `openstick` |
-            | 设备 IP | `192.168.43.1` |
-
-            > ⚠️ 刷机有风险，请确认硬件型号与本固件一致再操作！
-          files: openstick-alpine-${{ github.event.inputs.board }}.zip
+          files: openstick-alpine-*.tar.gz
           draft: false
           prerelease: false

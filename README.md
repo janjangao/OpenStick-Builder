@@ -8,7 +8,7 @@
 
 ## 构建说明
 ### 本地构建
-已在 **Ubuntu 22.04** 上测试通过
+需要 Debian / Ubuntu 系统。x86 主机要求 **Debian 13** 或 **Ubuntu 25.04** 及以上（依赖静态链接的 `qemu-user`），ARM64 主机没有这个限制
 - 克隆仓库
   ```shell
   git clone -b alpine https://github.com/kinsamanka/OpenStick-Builder.git
@@ -25,6 +25,12 @@
   sudo ./build.sh thwc-uf896
   ```
   可用的型号：`thwc-ufi001c`、`thwc-uf896`、`yiming-uz801v3`、`thwc-ufi001b`、`thwc-ufi003`、`gexing-sp970`、`ufi-mf32`、`thwc-mf601sl`
+
+  也可以一次构建多个型号，或用 `all` 构建全部。根文件系统等通用部分只会构建一次：
+  ```shell
+  sudo ./build.sh thwc-ufi001c thwc-ufi003
+  sudo ./build.sh all
+  ```
 #### 详细步骤
 - 安装依赖
   ```shell
@@ -32,7 +38,7 @@
   ```
 - 下载上游源码
 
-  从 [msm8916-mainline](https://github.com/msm8916-mainline) 下载最新的 lk2nd、qhypstub 和 qtestsign 到 `src/`。可用 `LK2ND_REF`、`QHYPSTUB_REF`、`QTESTSIGN_REF` 环境变量指定分支、标签或提交号来固定版本。
+  从 [msm8916-mainline](https://github.com/msm8916-mainline) 下载最新的 lk2nd、qhypstub 和 qtestsign 到 `src/`。
   ```shell
   sudo scripts/fetch_src.sh
   ```
@@ -57,7 +63,9 @@
   sudo scripts/build_images.sh
   ```
 
-生成的固件文件将保存在 `files` 目录下。
+分步执行时，用 `BOARDS` 环境变量指定型号（空格或逗号分隔，`all` 为全部），每一步都要带上，例如 `sudo BOARDS=all scripts/build_images.sh`。不指定时默认 `thwc-ufi001c`。
+
+生成的固件文件按型号保存在 `files/<型号>/` 目录下，每个目录都是完整的一套刷机文件。中间产物在 `build/` 目录下。
 
 ### 通过 Github Actions 在云端构建
 1. Fork 本仓库
@@ -153,14 +161,7 @@
   | 用户名 | root |
   | 密码 | root |
  
-- 固件默认按 **UFI001C**（`thwc-ufi001c`）构建。如果刷到了别的型号上，可以修改 `/boot/extlinux/extlinux.conf` 换成对应的设备树：
-  ```shell
-  sed -i 's/thwc-ufi001c/<BOARD>/' /boot/extlinux/extlinux.conf
-  ```
-
-  其中 `<BOARD>` 对应：
-     - `thwc-uf896` 对应 **UF896** 板型
-     - `thwc-ufi001c` 对应 **UFIxxx** 板型
+- 固件默认按 **UFI001C**（`thwc-ufi001c`）构建，镜像里只带所选型号的设备树。要用在别的型号上，需要指定型号重新构建（见上面的「快速构建」），不能在设备上直接切换。
 
 - 扩展 `rootfs` 分区至最大容量：
   ```shell

@@ -1,34 +1,39 @@
 #!/bin/sh -e
 
+# 编译 hyp 和 aboot（lk1st），输出到 build/
+#   build/hyp.mbn            所有型号通用
+#   build/aboot-<板型>.mbn   每种 lk1st 板型一个，见 scripts/boards.sh
+
+. scripts/boards.sh
+
+mkdir -p build
+# 清掉上次构建留下的 aboot，下面靠文件是否存在来判断某种板型编过没有
+rm -f build/aboot-*.mbn
+
 make -C src/qhypstub CROSS_COMPILE=aarch64-linux-gnu-
+python3 src/qtestsign/qtestsign.py hyp src/qhypstub/qhypstub.elf \
+    -o build/hyp.mbn
 
 # patch to reduce mmc speed as some boards have intermittent failures when
 # inititalizing the mmc (maybe due to using old/recycled flash chips)
 echo 'DEFINES += USE_TARGET_HS200_CAPS=1' >> src/lk2nd/project/lk1st-msm8916.mk
 
-# lk1st 没有上一级引导程序可以询问硬件信息，必须在编译时指定板型。
-# lk2nd 上游（lk2nd/device/dts/msm8916/msm8916-512mb-mtp.dts）只为下面两种随身 WiFi
-# 提供了专门的定义。其余型号沿用 yiming,uz801-v3：它不定义任何按键，不会因为引脚
-# 不匹配而误进 fastboot。需要时可以用 LK2ND_COMPATIBLE 环境变量覆盖。
-BOARD=${BOARD:-thwc-ufi001c}
-if [ -z "${LK2ND_COMPATIBLE}" ]; then
-    case "${BOARD}" in
-        thwc-ufi001c|thwc-ufi001b)
-            LK2ND_COMPATIBLE="thwc,ufi001c"
-            ;;
-        *)
-            LK2ND_COMPATIBLE="yiming,uz801-v3"
-            ;;
-    esac
-fi
-echo "设备型号 ${BOARD}，lk1st 板型 ${LK2ND_COMPATIBLE}"
+for board in ${BOARDS}; do
+    compatible=$(lk2nd_compatible "${board}")
+    out=build/$(aboot_file "${board}")
 
-make -C src/lk2nd LK2ND_BUNDLE_DTB="msm8916-512mb-mtp.dtb" LK2ND_COMPATIBLE="${LK2ND_COMPATIBLE}" \
-    TOOLCHAIN_PREFIX=arm-none-eabi- lk1st-msm8916
+    if [ -e "${out}" ]; then
+        echo "设备型号 ${board}，lk1st 板型 ${compatible}（已编译）"
+        continue
+    fi
+    echo "设备型号 ${board}，lk1st 板型 ${compatible}"
 
-# test sign
-mkdir -p files
-python3 src/qtestsign/qtestsign.py hyp src/qhypstub/qhypstub.elf \
-    -o files/hyp.mbn
-python3 src/qtestsign/qtestsign.py aboot src/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn \
-    -o files/aboot.mbn
+    # 板型是编译进去的，换板型要从头编译，避免沿用上一种板型的中间文件
+    rm -rf src/lk2nd/build-lk1st-msm8916
+    make -C src/lk2nd LK2ND_BUNDLE_DTB="msm8916-512mb-mtp.dtb" LK2ND_COMPATIBLE="${compatible}" \
+        TOOLCHAIN_PREFIX=arm-none-eabi- lk1st-msm8916
+
+    # test sign
+    python3 src/qtestsign/qtestsign.py aboot src/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn \
+        -o "${out}"
+done

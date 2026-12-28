@@ -1,9 +1,9 @@
 #!/bin/sh -e
 
+. scripts/boards.sh
+
 export CHROOT=${CHROOT=$(pwd)/rootfs}
 export HOST_NAME=${HOST_NAME=openstick-alpine}
-# 设备型号，决定 extlinux.conf 里启动用的设备树 msm8916-<BOARD>.dtb
-export BOARD=${BOARD:-thwc-ufi001c}
 # postmarketOS 版本决定内核版本（linux-postmarketos-qcom-msm8916），例如 v26.06、v26.12 或 edge
 export PMOS_RELEASE=${PMOS_RELEASE:-v26.06}
 
@@ -54,7 +54,10 @@ EOF
 cp /etc/resolv.conf ${CHROOT}/etc/
 
 mkdir -p ${CHROOT}/usr/bin
-cp $(which qemu-aarch64-static) ${CHROOT}/usr/bin
+# 非 ARM 主机靠 qemu 用户态模拟执行 chroot 里的 aarch64 程序，需要把模拟器放进去
+if [ "$(uname -m)" != "aarch64" ]; then
+    cp $(which qemu-aarch64) ${CHROOT}/usr/bin
+fi
 
 wget https://gitlab.alpinelinux.org/api/v4/projects/5/packages/generic/v2.12.14/$(uname -m)/apk.static
 chmod a+x apk.static
@@ -147,14 +150,17 @@ EOF
 # 编译 dtbs/ 下内核包没有自带的机型设备树
 sh -e scripts/build_dtbs.sh "$(cat ${CHROOT}/usr/share/kernel/*/kernel.release)" ${CHROOT}/boot/dtbs/qcom
 
-# 让 extlinux.conf 使用所选型号的设备树
-if [ ! -e "${CHROOT}/boot/dtbs/qcom/msm8916-${BOARD}.dtb" ]; then
-    echo "找不到型号 ${BOARD} 的设备树 msm8916-${BOARD}.dtb" >&2
-    exit 1
-fi
-mkdir -p ${CHROOT}/boot/extlinux
-sed "s|^fdt .*|fdt /dtbs/qcom/msm8916-${BOARD}.dtb|" configs/extlinux.conf > ${CHROOT}/boot/extlinux/extlinux.conf
-echo "设备型号 ${BOARD}"
+# rootfs 本身和型号无关：设备树和 extlinux.conf 都在 /boot 下，由 build_images.sh
+# 按型号分别装进各自的 boot.img。这里只提前确认要构建的型号都有设备树。
+for board in ${BOARDS}; do
+    if [ ! -e "${CHROOT}/boot/dtbs/qcom/msm8916-${board}.dtb" ]; then
+        echo "找不到型号 ${board} 的设备树 msm8916-${board}.dtb" >&2
+        exit 1
+    fi
+done
+# 内核包带了所有高通平台的设备树，只留 msm8916 的，其余机型用不到
+find ${CHROOT}/boot/dtbs -name '*.dtb' ! -name 'msm8916-*.dtb' -delete
+find ${CHROOT}/boot/dtbs -mindepth 1 -type d -empty -delete
 
 # 内存策略：zram（zstd，256 MB，优先级 100）+ 256 MB swapfile（优先级 10）
 # 内核先用高优先级的 zram，写满后才落到 eMMC 上的 swapfile，减少闪存写入。
@@ -185,5 +191,5 @@ cp -a configs/templates ${CHROOT}/etc/gt
 # backup rootfs
 tar cpzf alpine_rootfs.tgz \
     --exclude="root/*" \
-    --exclude="usr/bin/qemu-aarch64-static" \
+    --exclude="usr/bin/qemu-aarch64" \
     -C rootfs .
