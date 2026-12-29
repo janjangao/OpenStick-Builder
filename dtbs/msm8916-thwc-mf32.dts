@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * MF32_MB_V02 - 带电池的 MSM8916 4G MiFi
+ * MF32_MB_V02 - MSM8916 4G MiFi with battery
  *
- * 引脚布局取自 https://github.com/Evsdrg/UFI-debian-new-kernel 的
- * boards/thwc-mf32/dts/msm8916-thwc-mf32.dts。该项目在实机上逐个点亮校准过
- * 指示灯（boards/thwc-mf32/LED-SCHEME.md）。
+ * Pin layout from https://github.com/Evsdrg/UFI-debian-new-kernel
+ * (boards/thwc-mf32), where the LEDs were verified on hardware.
  *
- * 指示灯都是单色、只有亮灭两态，没有 RGB：
- *   - 4G 蓝灯 GPIO71，4G 红灯 GPIO72，WiFi 蓝灯 GPIO73
- *   - 电量条四颗，从低到高依次是 GPIO0、91、1、100
- *   原厂设备树里的 GPIO70 和 GPIO32 实测没有焊灯珠，这里不驱动。
+ * LEDs are single colour, on/off only:
+ *   - 4G blue GPIO71, 4G red GPIO72, WiFi blue GPIO73
+ *   - battery bar, low to high: GPIO0, 91, 1, 100
+ *   GPIO70 and GPIO32 from the vendor dtb have no LED fitted.
  *
- * 未确认项：
- *   - 按键取自来源项目的设备树（恢复出厂键 GPIO37、WPS 键 GPIO27），但该项目
- *     另一份文档写的是 GPIO34 的 Restart 键，两者不一致
- *   - 电池按 4.35V 规格描述，充电截止保守限制在 4.25V
+ * Unconfirmed:
+ *   - keys (reset GPIO37, WPS GPIO27); the source project also mentions a
+ *     restart key on GPIO34
+ *   - battery is described as 4.35V, charging is capped at 4.25V
  */
 
 /dts-v1/;
@@ -27,7 +26,7 @@
 
 / {
 	model = "MF32_MB_V02 4G MiFi";
-	compatible = "thwc,ufi-mf32", "qcom,msm8916";
+	compatible = "thwc,mf32", "qcom,msm8916";
 	chassis-type = "embedded";
 
 	aliases {
@@ -134,8 +133,9 @@
 		};
 
 		/*
-		 * SIM 卡控制脚，不是灯。借用 gpio-leds 是为了能在 /sys/class/leds
-		 * 下直接切换。default-state 用 keep，保持引导程序设好的选卡状态。
+		 * SIM select line, not an LED. Exposed through gpio-leds so it can
+		 * be switched from /sys/class/leds. "keep" preserves the bootloader's
+		 * choice.
 		 */
 		esim1-en {
 			label = "esim1_en";

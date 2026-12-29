@@ -4,4 +4,3 @@ src
 rootfs
 mnt
 *.raw
-alpine_rootfs.tgz

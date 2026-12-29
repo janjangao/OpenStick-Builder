@@ -19,8 +19,8 @@ os_descs :
 strings = ( 
     {
         lang = 0x409;
-        manufacturer = "Foo Inc.";
-        product = "Bar Gadget";
+        manufacturer = "OpenStick";
+        product = "OpenStick USB Network";
         serialnumber = "0123456789";
     } );
 functions : 

@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * THWC MF601SL_CT_V07 - 带电池的 MSM8916 4G MiFi
+ * THWC MF601SL_CT_V07 - MSM8916 4G MiFi with battery
  *
- * 引脚布局取自 https://github.com/Evsdrg/UFI-debian-new-kernel 的
- * boards/thwc-mf601sl/dts/msm8916-thwc-mf601sl-v07.dts（该项目在实机上验证过）。
+ * Pin layout from https://github.com/Evsdrg/UFI-debian-new-kernel
+ * (boards/thwc-mf601sl), verified on hardware there.
  *
- * 和 UFI 系列的主要差别，所以没有复用 msm8916-ufi.dtsi：
- *   - USB-ID 在 GPIO121（UFI 系列是 GPIO110）
- *   - 指示灯是电池、4G、WiFi 各一对红绿灯，不是一颗 RGB
- *   - 有电池（PM8916 LBC 充电 + BMS 电量计）和 microSD
+ * Differences from the UFI boards:
+ *   - USB ID on GPIO121 (UFI: GPIO110)
+ *   - red/green LED pairs for battery, 4G and WiFi instead of one RGB LED
+ *   - battery (PM8916 LBC charger + BMS) and microSD
  *
- * 来源项目标注的未确认项：
- *   - 原厂固件里另有 WPS 键 GPIO107，这里没有启用
- *   - 电池按 4.35V 规格描述，充电截止保守限制在 4.25V
+ * Unconfirmed:
+ *   - the vendor firmware has a WPS key on GPIO107, not enabled here
+ *   - battery is described as 4.35V, charging is capped at 4.25V
  */
 
 /dts-v1/;
@@ -121,8 +121,8 @@
 		};
 
 		/*
-		 * SIM 卡切换控制脚，不是灯。借用 gpio-leds 是为了能在
-		 * /sys/class/leds 下直接切换。默认选外置 SIM 卡槽。
+		 * SIM select line, not an LED. Exposed through gpio-leds so it can
+		 * be switched from /sys/class/leds. Defaults to the external slot.
 		 */
 		sim-sel {
 			label = "sim:sel";

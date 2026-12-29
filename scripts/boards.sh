@@ -1,19 +1,23 @@
-# 型号列表和型号相关的公共函数，由其他脚本用 `. scripts/boards.sh` 引入（需在仓库根目录执行）。
+# Board list and helpers. Source with `. scripts/boards.sh` from the repo root.
 #
-# 要构建的型号用 BOARDS 环境变量指定：空格或逗号分隔，all 表示全部。
-# 没设置 BOARDS 时取 BOARD（单个型号），再没有就默认 thwc-ufi001c。
+# BOARDS selects what to build: space or comma separated, or "all".
+# Falls back to BOARD, then to thwc-ufi001c.
 
-ALL_BOARDS="gexing-sp970 thwc-mf601sl thwc-uf896 thwc-ufi001b thwc-ufi001c thwc-ufi003 ufi-mf32 yiming-uz801v3"
+# Same order as the workflow dropdown: boards with an in-kernel dtb first
+ALL_BOARDS="thwc-ufi001c thwc-uf896 yiming-uz801v3 gexing-sp970 thwc-ufi001b thwc-ufi003 thwc-mf601sl thwc-mf32"
 
 BOARDS=$(echo "${BOARDS:-${BOARD:-thwc-ufi001c}}" | tr ',' ' ')
-if [ "$(echo ${BOARDS})" = "all" ]; then
-    BOARDS=${ALL_BOARDS}
-fi
+case "$(echo ${BOARDS})" in
+    all|ALL|All)
+        BOARDS=${ALL_BOARDS}
+        ;;
+esac
 
-# lk1st 没有上一级引导程序可以询问硬件信息，必须在编译时指定板型。
-# lk2nd 上游（lk2nd/device/dts/msm8916/msm8916-512mb-mtp.dts）只为下面两种随身 WiFi
-# 提供了专门的定义。其余型号沿用 yiming,uz801-v3：它不定义任何按键，不会因为引脚
-# 不匹配而误进 fastboot。需要时可以用 LK2ND_COMPATIBLE 环境变量覆盖（对所有型号生效）。
+# lk1st needs its board compatible at build time. It only affects the model
+# name shown in fastboot and which key enters fastboot.
+# Only UFI001B/C have a matching upstream entry (key on GPIO 37). The rest use
+# yiming,uz801-v3, which defines no key, so they cannot enter fastboot by key.
+# Override for all boards with LK2ND_COMPATIBLE.
 lk2nd_compatible() {
     if [ -n "${LK2ND_COMPATIBLE}" ]; then
         echo "${LK2ND_COMPATIBLE}"
@@ -29,7 +33,22 @@ lk2nd_compatible() {
     esac
 }
 
-# 某个型号对应的 aboot 文件名（build/ 下），板型相同的型号共用一个
+# aboot file name under build/; boards with the same compatible share one
 aboot_file() {
     echo "aboot-$(lk2nd_compatible "$1" | tr ',' '-').mbn"
+}
+
+# Human-readable board name, used in the Release title and notes
+board_label() {
+    case "$1" in
+        all|ALL|All)    echo "all boards" ;;
+        thwc-ufi001c)   echo "UFIxxx" ;;
+        thwc-uf896)     echo "UF896" ;;
+        gexing-sp970)   echo "SP970 / SP970V10 / SP970V11 / SP970V13" ;;
+        thwc-ufi001b)   echo "UFI001B" ;;
+        thwc-ufi003)    echo "UFI003 / UFI103S / W001 / QRZL903" ;;
+        thwc-mf601sl)   echo "MF601SL" ;;
+        thwc-mf32)      echo "MF32" ;;
+        *)              echo "$1" ;;
+    esac
 }

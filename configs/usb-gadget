@@ -1,0 +1,27 @@
+#!/bin/sh
+# Create the RNDIS USB gadget. Run by udev when the UDC appears.
+#
+# MAC addresses and serial are derived from the eMMC CID, so they are unique
+# per device and stable across boots and reflashes.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+TEMPLATE=/etc/gt/templates/rndis-os-desc.scheme
+SCHEME=/run/usb-gadget.scheme
+
+modprobe libcomposite
+
+cid=$(cat /sys/block/mmcblk0/device/cid 2> /dev/null)
+if [ -n "${cid}" ]; then
+    hash=$(echo "${cid}" | md5sum | cut -c1-12)
+    # 02/06 prefix = locally administered unicast.
+    # dev_addr: usb0 on the stick; host_addr: the NIC seen by the host.
+    tail=$(echo "${hash}" | cut -c3-12 | sed 's/../:&/g')
+    sed -e "s/dev_addr = .*/dev_addr = \"02${tail}\";/" \
+        -e "s/host_addr = .*/host_addr = \"06${tail}\";/" \
+        -e "s/serialnumber = .*/serialnumber = \"${hash}\";/" \
+        ${TEMPLATE} > ${SCHEME} &&
+        gt load --file=${SCHEME} rndis && exit 0
+fi
+
+# No CID or load failed: fall back to the fixed values in the template
+exec gt load rndis-os-desc.scheme rndis

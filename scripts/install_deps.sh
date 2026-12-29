@@ -15,10 +15,8 @@ apt install -y \
     python3-pycryptodome \
     wget
 
-# rootfs 是 aarch64 的。在 ARM 主机上 chroot 里的命令可以直接执行；
-# 其他架构（如 x86）需要 qemu 用户态模拟。
+# Non-ARM hosts need qemu user emulation to run aarch64 binaries in the chroot
 if [ "$(uname -m)" != "aarch64" ]; then
-    # 需要静态链接的 qemu-user（Debian 13 / Ubuntu 25.04 起），旧版的 qemu-user 是
-    # 动态链接的，拷进 chroot 后无法运行
+    # Needs the static qemu-user (Debian 13 / Ubuntu 25.04 or later)
     apt install -y qemu-user qemu-user-binfmt
 fi

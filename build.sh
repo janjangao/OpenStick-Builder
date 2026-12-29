@@ -1,11 +1,12 @@
 #!/bin/sh -e
 
-# 用法: sudo ./build.sh [设备型号...]
-#   sudo ./build.sh                            默认 thwc-ufi001c
-#   sudo ./build.sh thwc-uf896                 单个型号
-#   sudo ./build.sh thwc-ufi001c thwc-ufi003   多个型号
-#   sudo ./build.sh all                        全部型号
-# 通用部分（rootfs 等）只构建一次，产物在 files/<型号>/ 下。
+# Usage: sudo ./build.sh [board...]
+#   sudo ./build.sh                            default: thwc-ufi001c
+#   sudo ./build.sh thwc-ufi001c thwc-ufi003   several boards
+#   sudo ./build.sh all                        all boards
+# Output goes to files/<board>/. Shared parts are built once.
+#
+# Image without 4G: sudo NO_MODEM=1 ./build.sh [board...]
 if [ -n "$1" ]; then
     export BOARDS="$*"
 fi

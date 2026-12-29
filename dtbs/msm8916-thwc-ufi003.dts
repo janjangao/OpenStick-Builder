@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// UFI003 - 硬件与 UFI001C 相同，GPIO 布局一致
-// 如发现差异可在此文件单独修改
+// UFI003 - same hardware and GPIO layout as UFI001C
 
 /dts-v1/;
 

@@ -24,13 +24,29 @@
   ```shell
   sudo ./build.sh thwc-uf896
   ```
-  可用的型号：`thwc-ufi001c`、`thwc-uf896`、`yiming-uz801v3`、`thwc-ufi001b`、`thwc-ufi003`、`gexing-sp970`、`ufi-mf32`、`thwc-mf601sl`
+  可用的型号：`thwc-ufi001c`、`thwc-uf896`、`yiming-uz801v3`、`thwc-ufi001b`、`thwc-ufi003`、`gexing-sp970`、`thwc-mf32`、`thwc-mf601sl`
 
   也可以一次构建多个型号，或用 `all` 构建全部。根文件系统等通用部分只会构建一次：
   ```shell
   sudo ./build.sh thwc-ufi001c thwc-ufi003
   sudo ./build.sh all
   ```
+#### 不带 4G 的镜像
+基带数据损坏、4G 已经用不了的设备，可以加 `NO_MODEM=1` 构建不带 4G 的镜像：
+```shell
+sudo NO_MODEM=1 ./build.sh thwc-ufi001c
+```
+和普通镜像的区别：
+- 不安装 ModemManager、rmtfs 等基带相关的软件，也不让内核启动基带
+- 设备树里关掉了基带，原本预留给它的 86 MB 内存归还给系统使用
+- WiFi 热点不再开机自动开启（没有 4G 可以共享）。刷机后通过 USB 网络登录，把 WiFi 连到现有网络：
+  ```shell
+  nmcli device wifi connect <SSID> password <密码>
+  ```
+  仍然需要热点时可以手动开启：`nmcli connection up hotspot`
+
+WiFi 固件是从设备的 `modem` 分区读取的，所以这个分区本身必须完好，刷机时仍要按下面的步骤恢复原始分区。
+
 #### 详细步骤
 - 安装依赖
   ```shell
@@ -63,7 +79,7 @@
   sudo scripts/build_images.sh
   ```
 
-分步执行时，用 `BOARDS` 环境变量指定型号（空格或逗号分隔，`all` 为全部），每一步都要带上，例如 `sudo BOARDS=all scripts/build_images.sh`。不指定时默认 `thwc-ufi001c`。
+分步执行时，用 `BOARDS` 环境变量指定型号（空格或逗号分隔，`all` 为全部），每一步都要带上，例如 `sudo BOARDS=all scripts/build_images.sh`。`NO_MODEM=1` 同样每一步都要带。不指定时默认 `thwc-ufi001c`。
 
 生成的固件文件按型号保存在 `files/<型号>/` 目录下，每个目录都是完整的一套刷机文件。中间产物在 `build/` 目录下。
 
@@ -160,10 +176,3 @@
   | ----- | ---- |
   | 用户名 | root |
   | 密码 | root |
- 
-- 固件默认按 **UFI001C**（`thwc-ufi001c`）构建，镜像里只带所选型号的设备树。要用在别的型号上，需要指定型号重新构建（见上面的「快速构建」），不能在设备上直接切换。
-
-- 扩展 `rootfs` 分区至最大容量：
-  ```shell
-  resize2fs /dev/disk/by-partlabel/rootfs
-  ```
