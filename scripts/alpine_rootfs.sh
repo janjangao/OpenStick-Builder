@@ -323,9 +323,19 @@ rm -f ${CHROOT}/usr/bin/qemu-aarch64
 # Size report: makes slimming changes measurable and spots new targets
 echo "=== Alpine rootfs size report ==="
 (cd ${CHROOT} && du -sxh . && du -sxh * | sort -rh | head -12)
+# Drill into the three biggest top-level directories
+(cd ${CHROOT} && for d in $(du -sx * | sort -rn | head -3 | cut -f2); do
+    echo "--- $d ---"
+    du -xh --max-depth=2 "$d" | sort -rh | head -10
+done)
+# usr is the current anomaly (77M of 114M): directory structure plus the
+# biggest individual items, so loose files are named too
+(cd ${CHROOT} && du -xh --max-depth=2 usr | sort -rh | head -20)
+(cd ${CHROOT} && du -sxh usr/*/* 2>/dev/null | sort -rh | head -15)
 # Breakdowns of the usual suspects
-ls -lh ${CHROOT}/boot
-du -sxh ${CHROOT}/lib/modules/*/kernel/* 2>/dev/null | sort -rh | head -12 || true
-du -sxh ${CHROOT}/lib/firmware/* 2>/dev/null | sort -rh | head -20 || true
+(cd ${CHROOT}
+    ls -lh boot || true
+    du -sxh lib/modules/*/kernel/* 2>/dev/null | sort -rh | head -12 || true
+    du -sxh lib/firmware/* 2>/dev/null | sort -rh | head -20 || true)
 
 # ${CHROOT} is now the final rootfs; build_images.sh builds images from it

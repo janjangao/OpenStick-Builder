@@ -197,6 +197,11 @@ rm -f ${CHROOT}/usr/sbin/policy-rc.d ${CHROOT}/etc/resolv.conf ${CHROOT}/usr/bin
 # copies both from there. The dpkg list is the Debian-specific lever.
 echo "=== Debian rootfs size report ==="
 (cd ${CHROOT} && du -sxh . && du -sxh * | sort -rh | head -12)
+# Drill into the three biggest top-level directories
+(cd ${CHROOT} && for d in $(du -sx * | sort -rn | head -3 | cut -f2); do
+    echo "--- $d ---"
+    du -xh --max-depth=2 "$d" | sort -rh | head -10
+done)
 ls -lh ${CHROOT}/boot
 # Biggest packages by installed size, read from the chroot's dpkg database
 dpkg-query --admindir=${CHROOT}/var/lib/dpkg -W -f='${Installed-Size}\t${Package}\n' \
