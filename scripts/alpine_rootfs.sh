@@ -320,4 +320,12 @@ rm -f ${CHROOT}/etc/resolv.conf
 # The emulator is not part of the system
 rm -f ${CHROOT}/usr/bin/qemu-aarch64
 
+# Size report: makes slimming changes measurable and spots new targets
+echo "=== Alpine rootfs size report ==="
+(cd ${CHROOT} && du -sxh . && du -sxh * | sort -rh | head -12)
+# Breakdowns of the usual suspects
+ls -lh ${CHROOT}/boot
+du -sxh ${CHROOT}/lib/modules/*/kernel/* 2>/dev/null | sort -rh | head -12 || true
+du -sxh ${CHROOT}/lib/firmware/* 2>/dev/null | sort -rh | head -20 || true
+
 # ${CHROOT} is now the final rootfs; build_images.sh builds images from it

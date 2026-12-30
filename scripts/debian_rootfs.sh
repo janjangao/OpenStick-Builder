@@ -192,4 +192,14 @@ echo "/swapfile\tnone\tswap\tsw,pri=10,nofail\t0 0" >> ${CHROOT}/etc/fstab
 umount_chroot
 rm -f ${CHROOT}/usr/sbin/policy-rc.d ${CHROOT}/etc/resolv.conf ${CHROOT}/usr/bin/qemu-aarch64
 
+# Size report: makes slimming changes measurable and spots new targets.
+# Kernel modules and firmware are covered by the Alpine report: Debian
+# copies both from there. The dpkg list is the Debian-specific lever.
+echo "=== Debian rootfs size report ==="
+(cd ${CHROOT} && du -sxh . && du -sxh * | sort -rh | head -12)
+ls -lh ${CHROOT}/boot
+# Biggest packages by installed size, read from the chroot's dpkg database
+dpkg-query --admindir=${CHROOT}/var/lib/dpkg -W -f='${Installed-Size}\t${Package}\n' \
+    2>/dev/null | sort -rn | head -15 || true
+
 # ${CHROOT} is now the final rootfs; build_images.sh builds images from it
