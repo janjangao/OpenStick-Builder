@@ -1,0 +1,13 @@
+[Unit]
+Description=Load firmware from the dedicated partitions of qcom devices
+DefaultDependencies=no
+Before=systemd-udevd.service
+RequiresMountsFor=/sys /dev
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/msm-firmware-loader.sh
+
+[Install]
+WantedBy=sysinit.target

@@ -4,6 +4,8 @@ apt update
 apt install -y \
     android-sdk-libsparse-utils \
     cpp \
+    debian-archive-keyring \
+    debootstrap \
     device-tree-compiler \
     fdisk \
     gcc-aarch64-linux-gnu \

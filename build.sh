@@ -4,7 +4,8 @@
 #   sudo ./build.sh                            default: thwc-ufi001c
 #   sudo ./build.sh thwc-ufi001c thwc-ufi003   several boards
 #   sudo ./build.sh all                        all boards
-# Output goes to files/<board>/. Shared parts are built once.
+# Builds Alpine and Debian images into files/<distro>/<board>/.
+# Shared parts are built once.
 #
 # Image without 4G: sudo NO_MODEM=1 ./build.sh [board...]
 if [ -n "$1" ]; then
@@ -23,8 +24,13 @@ scripts/build_hyp_aboot.sh
 echo "\nExtract MSM8916 firmware\n"
 scripts/extract_fw.sh
 
-echo "\nCreate rootfs\n"
+echo "\nCreate Alpine rootfs\n"
 scripts/alpine_rootfs.sh
 
+# takes its kernel from the Alpine rootfs
+echo "\nCreate Debian rootfs\n"
+scripts/debian_rootfs.sh
+
 echo "\nCreate images\n"
-scripts/build_images.sh
+DISTRO=alpine scripts/build_images.sh
+DISTRO=debian scripts/build_images.sh

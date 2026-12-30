@@ -1,0 +1,11 @@
+[Unit]
+Description=Unpack gzipped firmware found by msm-firmware-loader
+Before=rmtfs.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/msm-firmware-loader-unpack.sh
+
+[Install]
+WantedBy=multi-user.target

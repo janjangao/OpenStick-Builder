@@ -2,7 +2,7 @@
 
 . scripts/boards.sh
 
-export CHROOT=${CHROOT=$(pwd)/rootfs}
+export CHROOT=${CHROOT=$(pwd)/rootfs/alpine}
 export HOST_NAME=${HOST_NAME=openstick-alpine}
 # NO_MODEM=1 builds an image without 4G, for devices with a broken modem:
 # no modem packages, the modem is never started, and the hotspot does not
@@ -95,6 +95,7 @@ apk add --no-cache \
     iptables \
     linux-postmarketos-qcom-msm8916@pmos \
     msm-firmware-loader@pmos \
+    msm-firmware-loader-openrc@pmos \
     networkmanager-cli \
     networkmanager-dnsmasq \
     networkmanager-tui \

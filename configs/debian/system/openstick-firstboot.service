@@ -1,0 +1,10 @@
+[Unit]
+Description=Grow the root filesystem and create the swapfile (first boot only)
+After=systemd-remount-fs.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/openstick-firstboot
+
+[Install]
+WantedBy=multi-user.target

@@ -83,30 +83,41 @@ jobs:
       - name: Extract MSM8916 firmware
         run: sudo sh -e scripts/extract_fw.sh
 
-      - name: Create rootfs
-        id: rootfs
+      - name: Create Alpine rootfs
+        id: alpine
         run: |
           sudo PMOS_RELEASE="$PMOS_RELEASE" BOARDS="$BOARDS" NO_MODEM="$NO_MODEM" sh -e scripts/alpine_rootfs.sh
-          echo "alpine=$(cat rootfs/etc/alpine-release)" >> "$GITHUB_OUTPUT"
-          echo "kernel=$(cat rootfs/usr/share/kernel/*/kernel.release)" >> "$GITHUB_OUTPUT"
+          echo "version=$(cat rootfs/alpine/etc/alpine-release)" >> "$GITHUB_OUTPUT"
+          echo "kernel=$(cat rootfs/alpine/usr/share/kernel/*/kernel.release)" >> "$GITHUB_OUTPUT"
+
+      # Takes its kernel from the Alpine rootfs
+      - name: Create Debian rootfs
+        id: debian
+        run: |
+          sudo BOARDS="$BOARDS" NO_MODEM="$NO_MODEM" sh -e scripts/debian_rootfs.sh
+          echo "version=$(cat rootfs/debian/etc/debian_version)" >> "$GITHUB_OUTPUT"
 
       - name: Build images
-        run: sudo BOARDS="$BOARDS" NO_MODEM="$NO_MODEM" sh -e scripts/build_images.sh
+        run: |
+          for distro in alpine debian; do
+            sudo DISTRO="$distro" BOARDS="$BOARDS" NO_MODEM="$NO_MODEM" sh -e scripts/build_images.sh
+          done
 
-      # One archive per board
+      # One archive per distro and board
       - name: Pack tar.gz
         run: |
-          for dir in files/*/; do
+          for dir in files/*/*/; do
             board=$(basename "$dir")
-            tar czf "openstick-alpine-$board$VARIANT.tar.gz" -C "$dir" .
+            distro=$(basename "$(dirname "$dir")")
+            tar czf "openstick-$distro-$board$VARIANT.tar.gz" -C "$dir" .
           done
-          ls -lh openstick-alpine-*.tar.gz
+          ls -lh openstick-*.tar.gz
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: openstick-alpine-${{ inputs.board }}${{ env.VARIANT }}
-          path: openstick-alpine-*.tar.gz
+          name: openstick-${{ inputs.board }}${{ env.VARIANT }}
+          path: openstick-*.tar.gz
           retention-days: 7
           if-no-files-found: error
 
@@ -116,17 +127,17 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           tag_name: ${{ inputs.board }}${{ env.VARIANT }}
-          name: "OpenStick Alpine | ${{ inputs.board }} (${{ steps.board.outputs.label }})${{ inputs.no_modem && ' | no 4G' || '' }}"
+          name: "OpenStick | ${{ inputs.board }} (${{ steps.board.outputs.label }})${{ inputs.no_modem && ' | no 4G' || '' }}"
           body: |
-            ## 📦 OpenStick Alpine Linux firmware
+            ## 📦 OpenStick firmware (Alpine and Debian)
 
             | Item | Value |
             |------|------|
             | 🔧 Board | `${{ inputs.board }}` (${{ steps.board.outputs.label }}) |
-            | 🐧 System | Alpine Linux ${{ steps.rootfs.outputs.alpine }} |
-            | 📡 Kernel | postmarketos-qcom-msm8916 `${{ steps.rootfs.outputs.kernel }}` (postmarketOS ${{ env.PMOS_RELEASE }}) |
+            | 🐧 System | Alpine Linux ${{ steps.alpine.outputs.version }}, Debian ${{ steps.debian.outputs.version }} |
+            | 📡 Kernel | postmarketos-qcom-msm8916 `${{ steps.alpine.outputs.kernel }}` (postmarketOS ${{ env.PMOS_RELEASE }}) |
             | 📶 4G | ${{ inputs.no_modem && 'not included (hotspot is off by default, connect WiFi manually)' || 'supported' }} |
 
-          files: openstick-alpine-*.tar.gz
+          files: openstick-*.tar.gz
           draft: false
           prerelease: false

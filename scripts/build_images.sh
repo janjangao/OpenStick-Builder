@@ -1,19 +1,21 @@
 #!/bin/sh -e
 
-# Build flashable images into files/<board>/
+# Build flashable images for one distro into files/<distro>/<board>/
 #
+# DISTRO is alpine (default) or debian; its rootfs must already be built.
 # Only boot.img (dtb + extlinux.conf) and aboot.mbn differ per board; everything
 # else is built once and hardlinked.
 #
-# NO_MODEM must match the value used for alpine_rootfs.sh.
+# NO_MODEM must match the value used for the rootfs scripts.
 
 . scripts/boards.sh
 
 NO_MODEM=${NO_MODEM:-0}
-# rootfs directory produced by alpine_rootfs.sh
-CHROOT=${CHROOT:-$(pwd)/rootfs}
-if [ ! -e "${CHROOT}/etc/alpine-release" ]; then
-    echo "rootfs not found at ${CHROOT}, run scripts/alpine_rootfs.sh first" >&2
+DISTRO=${DISTRO:-alpine}
+# rootfs directory produced by <distro>_rootfs.sh
+CHROOT=${CHROOT:-$(pwd)/rootfs/${DISTRO}}
+if [ ! -e "${CHROOT}/boot/vmlinuz" ]; then
+    echo "rootfs not found at ${CHROOT}, run scripts/${DISTRO}_rootfs.sh first" >&2
     exit 1
 fi
 
@@ -33,7 +35,7 @@ dtb_disable() {
     done
 }
 
-rm -rf files
+rm -rf files/${DISTRO}
 rm -f rootfs.raw boot.raw
 mkdir -p build mnt
 
@@ -42,17 +44,18 @@ truncate -s 1610612736 rootfs.raw
 mkfs.ext4 -q rootfs.raw
 mount rootfs.raw mnt
 # /boot lives on its own partition; keep only an empty mount point here
-tar cpf - -C "${CHROOT}" --exclude='./boot/*' --exclude='./root/*' --exclude='./dev/*' . |
+tar cpf - -C "${CHROOT}" --exclude='./boot/*' --exclude='./root/*' --exclude='./dev/*' \
+    --exclude='./proc/*' --exclude='./sys/*' --exclude='./run/*' --exclude='./tmp/*' . |
     tar xpf - -C mnt
 umount mnt
-img2simg rootfs.raw build/rootfs.img
+img2simg rootfs.raw build/rootfs-${DISTRO}.img
 rm -f rootfs.raw
 
 BOOT=${CHROOT}/boot
 
 for board in ${BOARDS}; do
-    echo "Packaging ${board}"
-    out=files/${board}
+    echo "Packaging ${DISTRO} ${board}"
+    out=files/${DISTRO}/${board}
     mkdir -p "${out}"
 
     # boot image: only this board's dtb
@@ -86,7 +89,9 @@ for board in ${BOARDS}; do
     cp "build/$(aboot_file "${board}")" "${out}/aboot.mbn"
 
     # hardlink shared files to save disk space
-    for f in rootfs.img hyp.mbn rpm.mbn sbl1.mbn tz.mbn gpt_both0.bin; do
+    ln "build/rootfs-${DISTRO}.img" "${out}/rootfs.img" 2>/dev/null ||
+        cp "build/rootfs-${DISTRO}.img" "${out}/rootfs.img"
+    for f in hyp.mbn rpm.mbn sbl1.mbn tz.mbn gpt_both0.bin; do
         ln "build/${f}" "${out}/${f}" 2>/dev/null || cp "build/${f}" "${out}/${f}"
     done
 

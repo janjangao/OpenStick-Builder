@@ -1,0 +1,13 @@
+[Unit]
+Description=RNDIS USB gadget
+Requires=sys-kernel-config.mount
+After=sys-kernel-config.mount
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/usb-gadget
+
+[Install]
+# systemd starts usb-gadget.target when a UDC appears
+WantedBy=usb-gadget.target

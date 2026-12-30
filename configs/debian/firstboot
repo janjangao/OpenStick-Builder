@@ -1,0 +1,32 @@
+#!/bin/sh
+# First-boot setup:
+# 1. Grow the root filesystem to fill its partition (the bootloader stretches
+#    the rootfs partition to the end of the eMMC).
+# 2. Create the 256 MB swapfile.
+# Once both succeed the service disables itself. Otherwise it retries on the
+# next boot.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+dev=$(findmnt -no SOURCE /)
+resize2fs "${dev}"
+resized=$?
+[ ${resized} -eq 0 ] || echo "resize2fs ${dev} failed, will retry on next boot" >&2
+
+# the swapfile fits in the unresized filesystem too
+if [ ! -e /swapfile ]; then
+    # write to a temp name so a power cut cannot leave a partial /swapfile
+    rm -f /swapfile.tmp
+    dd if=/dev/zero of=/swapfile.tmp bs=1M count=256 2> /dev/null &&
+        chmod 600 /swapfile.tmp &&
+        mkswap /swapfile.tmp > /dev/null &&
+        mv /swapfile.tmp /swapfile ||
+        echo "creating /swapfile failed, will retry on next boot" >&2
+fi
+# enable it now; on later boots fstab does
+[ -e /swapfile ] && swapon -a
+
+if [ ${resized} -eq 0 ] && [ -e /swapfile ]; then
+    systemctl disable openstick-firstboot.service
+fi
+# never fail the boot
+exit 0

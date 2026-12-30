@@ -1,0 +1,61 @@
+#!/bin/sh
+# Create the RNDIS USB gadget through configfs (Debian has no gadget-tool).
+# Same gadget as configs/templates/rndis-os-desc.scheme on Alpine.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+G=/sys/kernel/config/usb_gadget/rndis
+
+modprobe libcomposite
+[ -d /sys/kernel/config/usb_gadget ] || mount -t configfs none /sys/kernel/config
+
+# already set up
+[ -s ${G}/UDC ] && exit 0
+
+# Fallback values; replaced below by ones derived from the eMMC CID, which are
+# unique per device and stable across boots and reflashes.
+serial=0123456789
+dev_addr=8a:b1:27:16:8e:a7
+host_addr=2a:85:da:41:eb:f9
+
+cid=$(cat /sys/block/mmcblk0/device/cid 2> /dev/null)
+if [ -n "${cid}" ]; then
+    serial=$(echo "${cid}" | md5sum | cut -c1-12)
+    # 02/06 prefix = locally administered unicast.
+    # dev_addr: usb0 on the stick; host_addr: the NIC seen by the host.
+    tail=$(echo "${serial}" | cut -c3-12 | sed 's/../:&/g')
+    dev_addr=02${tail}
+    host_addr=06${tail}
+fi
+
+set -e
+mkdir -p ${G}
+cd ${G}
+
+echo 0x1d6b > idVendor
+echo 0x0104 > idProduct
+echo 0x0200 > bcdUSB
+
+mkdir -p strings/0x409
+echo "OpenStick" > strings/0x409/manufacturer
+echo "OpenStick USB Network" > strings/0x409/product
+echo "${serial}" > strings/0x409/serialnumber
+
+mkdir -p functions/rndis.usb0
+echo "${dev_addr}" > functions/rndis.usb0/dev_addr
+echo "${host_addr}" > functions/rndis.usb0/host_addr
+echo 5 > functions/rndis.usb0/qmult
+# Microsoft OS descriptors: Windows loads its RNDIS driver without an .inf
+echo RNDIS > functions/rndis.usb0/os_desc/interface.rndis/compatible_id
+echo 5162001 > functions/rndis.usb0/os_desc/interface.rndis/sub_compatible_id
+
+mkdir -p configs/c.1/strings/0x409
+echo "RNDIS" > configs/c.1/strings/0x409/configuration
+echo 0x80 > configs/c.1/bmAttributes
+ln -s functions/rndis.usb0 configs/c.1/
+
+echo 1 > os_desc/use
+echo 0xbc > os_desc/b_vendor_code
+echo MSFT100 > os_desc/qw_sign
+ln -s configs/c.1 os_desc/
+
+ls /sys/class/udc | head -n 1 > UDC

@@ -1,0 +1,12 @@
+[Unit]
+Description=zram swap
+After=systemd-modules-load.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/zram-swap start
+ExecStop=/usr/sbin/zram-swap stop
+
+[Install]
+WantedBy=multi-user.target
