@@ -98,18 +98,13 @@ jobs:
           echo "version=$(cat rootfs/debian/etc/debian_version)" >> "$GITHUB_OUTPUT"
 
       - name: Build images
-        run: |
-          for distro in alpine debian; do
-            sudo DISTRO="$distro" BOARDS="$BOARDS" NO_MODEM="$NO_MODEM" sh -e scripts/build_images.sh
-          done
+        run: sudo BOARDS="$BOARDS" NO_MODEM="$NO_MODEM" sh -e scripts/build_images.sh
 
-      # One archive per distro and board
+      # One archive per board (boot + bootloader) and one per distro (rootfs)
       - name: Pack tar.gz
         run: |
-          for dir in files/*/*/; do
-            board=$(basename "$dir")
-            distro=$(basename "$(dirname "$dir")")
-            tar czf "openstick-$distro-$board$VARIANT.tar.gz" -C "$dir" .
+          for dir in files/*/; do
+            tar czf "openstick-$(basename "$dir")$VARIANT.tar.gz" -C "$dir" .
           done
           ls -lh openstick-*.tar.gz
 
@@ -137,6 +132,10 @@ jobs:
             | 🐧 System | Alpine Linux ${{ steps.alpine.outputs.version }}, Debian ${{ steps.debian.outputs.version }} |
             | 📡 Kernel | postmarketos-qcom-msm8916 `${{ steps.alpine.outputs.kernel }}` (postmarketOS ${{ env.PMOS_RELEASE }}) |
             | 📶 4G | ${{ inputs.no_modem && 'not included (hotspot is off by default, connect WiFi manually)' || 'supported' }} |
+
+            Download two archives and extract them into the same folder:
+            - `openstick-<board>${{ env.VARIANT }}.tar.gz` for your board (boot image and bootloader)
+            - `openstick-rootfs-alpine${{ env.VARIANT }}.tar.gz` or `openstick-rootfs-debian${{ env.VARIANT }}.tar.gz` (root filesystem, same for every board)
 
           files: openstick-*.tar.gz
           draft: false

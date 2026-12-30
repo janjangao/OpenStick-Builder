@@ -22,10 +22,29 @@
 
 ### 安装步骤
 - 参照此[教程](https://wiki.postmarketos.org/wiki/Zhihe_series_LTE_dongles_(generic-zhihe)#How_to_enter_flash_mode)进入高通 EDL 模式
-- 下载Release里相应设备型号（ufi001c, etc），发行版（apline, debian）的固件包，解压
-- （可选）备份必要分区；若之前备份过或有自信可路过
+- 从 Release 下载两个压缩包，解压到同一个目录：
 
-  需要从原始固件中提取以下文件：
+  | 压缩包 | 内容 | 怎么选 |
+  | ----- | ---- | ---- |
+  | `openstick-<型号>.tar.gz` | `boot.img`、`aboot.mbn`、`hyp.mbn`、`rpm.mbn`、`sbl1.mbn`、`tz.mbn`、`gpt_both0.bin` | 按设备型号选，例如 `openstick-thwc-ufi001c.tar.gz` |
+  | `openstick-rootfs-<发行版>.tar.gz` | `rootfs.img` | `alpine` 或 `debian` 二选一，所有型号通用 |
+
+  ```shell
+  mkdir openstick && cd openstick
+  tar xzf ../openstick-thwc-ufi001c.tar.gz
+  tar xzf ../openstick-rootfs-alpine.tar.gz
+  ```
+  需要校验文件完整性时执行（可选）：
+  ```shell
+  sha256sum -c SHA256SUMS rootfs.img.sha256
+  ```
+
+  不带 4G 的版本文件名带 `-nomodem` 后缀，两个包要配套使用，不要和普通版本混用。
+- 备份基带和校准分区
+
+  **从原厂系统第一次刷机时必须做。** 后面的步骤会写入新的分区表，这些分区的位置会改变，不备份并恢复的话 4G 和 WiFi 都无法使用。已经刷过本项目的镜像、只是重刷时，分区位置不变，可以跳过这一步和后面的恢复步骤。
+
+  需要备份以下分区：
   
      - `fsc.bin`
      - `fsg.bin`
@@ -60,7 +79,9 @@
   fastboot flash boot boot.img
   fastboot flash rootfs rootfs.img
   ```
-- （可选）恢复原始分区；如果未修改不用恢复
+- 恢复基带和校准分区
+
+  把前面备份的分区写回新分区表对应的位置。首次刷机必须做，重刷本项目的镜像时可以跳过。
   ```shell
   for n in fsc fsg modem modemst1 modemst2 persist sec; do
       fastboot flash ${n} ${n}.bin
@@ -164,21 +185,24 @@ WiFi 固件是从设备的 `modem` 分区读取的，所以这个分区本身必
   ```
 - 创建镜像
 
-  用 `DISTRO` 指定发行版，默认 `alpine`。只需要 Alpine 时可以跳过上面的 Debian 脚本。
+  默认打包 Alpine 和 Debian 两个根文件系统。只需要 Alpine 时可以跳过上面的 Debian 脚本，并加上 `DISTROS=alpine`。
   ```shell
-  sudo DISTRO=alpine scripts/build_images.sh
-  sudo DISTRO=debian scripts/build_images.sh
+  sudo scripts/build_images.sh
   ```
 
 分步执行时，用 `BOARDS` 环境变量指定型号（空格或逗号分隔，`all` 为全部），每一步都要带上，例如 `sudo BOARDS=all scripts/build_images.sh`。`NO_MODEM=1` 同样每一步都要带。不指定时默认 `thwc-ufi001c`。
 
-生成的固件文件保存在 `files/<发行版>/<型号>/` 目录下（发行版为 `alpine` 或 `debian`），每个目录都是完整的一套刷机文件。中间产物在 `build/` 目录下。
+生成的固件文件在 `files/` 目录下，分成两类：
+- `files/<型号>/`：该型号的 `boot.img`、`aboot.mbn` 和引导固件
+- `files/rootfs-<发行版>/`：`rootfs.img`，所有型号通用（发行版为 `alpine` 或 `debian`）
+
+刷机时取一个型号目录和一个根文件系统目录里的文件即可。中间产物在 `build/` 目录下。
 
 ### 通过 Github Actions 在云端构建
 1. Fork 本仓库
 2. 运行 [Build workflow](../../actions/workflows/build.yml)
    - 点击并运行 ***Run workflow***
-   - 工作流完成后，点击工作流摘要，然后下载生成的构件
+   - 工作流完成后，点击工作流摘要，然后下载生成的构件。勾选 ***Publish as a Release*** 时，各型号的包和根文件系统的包会分别列在 Release 页面，可以单独下载
 
 ## 自定义
 编辑 [`scripts/alpine_rootfs.sh`](scripts/alpine_rootfs.sh) 或 [`scripts/debian_rootfs.sh`](scripts/debian_rootfs.sh) 里的软件包列表以添加或删除软件包。

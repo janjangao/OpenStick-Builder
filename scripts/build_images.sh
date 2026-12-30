@@ -1,23 +1,25 @@
 #!/bin/sh -e
 
-# Build flashable images for one distro into files/<distro>/<board>/
+# Build flashable images into files/
+#   files/<board>/            boot.img, aboot.mbn and the bootloader firmware
+#   files/rootfs-<distro>/    rootfs.img, shared by all boards
 #
-# DISTRO is alpine (default) or debian; its rootfs must already be built.
-# Only boot.img (dtb + extlinux.conf) and aboot.mbn differ per board; everything
-# else is built once and hardlinked.
+# DISTROS lists the root filesystems to package (default: alpine debian);
+# each must already be built. The boot image is the same for every distro.
 #
 # NO_MODEM must match the value used for the rootfs scripts.
 
 . scripts/boards.sh
 
 NO_MODEM=${NO_MODEM:-0}
-DISTRO=${DISTRO:-alpine}
-# rootfs directory produced by <distro>_rootfs.sh
-CHROOT=${CHROOT:-$(pwd)/rootfs/${DISTRO}}
-if [ ! -e "${CHROOT}/boot/vmlinuz" ]; then
-    echo "rootfs not found at ${CHROOT}, run scripts/${DISTRO}_rootfs.sh first" >&2
-    exit 1
-fi
+DISTROS=${DISTROS:-alpine debian}
+
+for distro in ${DISTROS}; do
+    if [ ! -e "rootfs/${distro}/boot/vmlinuz" ]; then
+        echo "rootfs/${distro} not found, run scripts/${distro}_rootfs.sh first" >&2
+        exit 1
+    fi
+done
 
 # Set status = "disabled" on dtb nodes. A disabled reserved-memory node gives
 # its memory back to the system.
@@ -35,27 +37,36 @@ dtb_disable() {
     done
 }
 
-rm -rf files/${DISTRO}
+rm -rf files
 rm -f rootfs.raw boot.raw
 mkdir -p build mnt
 
-# create root img
-truncate -s 1610612736 rootfs.raw
-mkfs.ext4 -q rootfs.raw
-mount rootfs.raw mnt
-# /boot lives on its own partition; keep only an empty mount point here
-tar cpf - -C "${CHROOT}" --exclude='./boot/*' --exclude='./root/*' --exclude='./dev/*' \
-    --exclude='./proc/*' --exclude='./sys/*' --exclude='./run/*' --exclude='./tmp/*' . |
-    tar xpf - -C mnt
-umount mnt
-img2simg rootfs.raw build/rootfs-${DISTRO}.img
-rm -f rootfs.raw
+for distro in ${DISTROS}; do
+    echo "Packaging rootfs ${distro}"
+    out=files/rootfs-${distro}
+    mkdir -p "${out}"
 
-BOOT=${CHROOT}/boot
+    truncate -s 1610612736 rootfs.raw
+    mkfs.ext4 -q rootfs.raw
+    mount rootfs.raw mnt
+    # /boot lives on its own partition; keep only an empty mount point here
+    tar cpf - -C "rootfs/${distro}" --exclude='./boot/*' --exclude='./root/*' --exclude='./dev/*' \
+        --exclude='./proc/*' --exclude='./sys/*' --exclude='./run/*' --exclude='./tmp/*' . |
+        tar xpf - -C mnt
+    umount mnt
+    img2simg rootfs.raw "${out}/rootfs.img"
+    rm -f rootfs.raw
+
+    # not SHA256SUMS: both archives get extracted into the same folder
+    (cd "${out}" && sha256sum rootfs.img > rootfs.img.sha256)
+done
+
+# Every distro carries the same kernel and dtbs; take them from the first one
+BOOT=rootfs/${DISTROS%% *}/boot
 
 for board in ${BOARDS}; do
-    echo "Packaging ${DISTRO} ${board}"
-    out=files/${DISTRO}/${board}
+    echo "Packaging ${board}"
+    out=files/${board}
     mkdir -p "${out}"
 
     # boot image: only this board's dtb
@@ -87,13 +98,7 @@ for board in ${BOARDS}; do
     rm -f boot.raw
 
     cp "build/$(aboot_file "${board}")" "${out}/aboot.mbn"
-
-    # hardlink shared files to save disk space
-    ln "build/rootfs-${DISTRO}.img" "${out}/rootfs.img" 2>/dev/null ||
-        cp "build/rootfs-${DISTRO}.img" "${out}/rootfs.img"
-    for f in hyp.mbn rpm.mbn sbl1.mbn tz.mbn gpt_both0.bin; do
-        ln "build/${f}" "${out}/${f}" 2>/dev/null || cp "build/${f}" "${out}/${f}"
-    done
+    cp build/hyp.mbn build/rpm.mbn build/sbl1.mbn build/tz.mbn build/gpt_both0.bin "${out}/"
 
     (cd "${out}" && sha256sum * > SHA256SUMS)
 done

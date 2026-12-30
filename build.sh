@@ -4,8 +4,8 @@
 #   sudo ./build.sh                            default: thwc-ufi001c
 #   sudo ./build.sh thwc-ufi001c thwc-ufi003   several boards
 #   sudo ./build.sh all                        all boards
-# Builds Alpine and Debian images into files/<distro>/<board>/.
-# Shared parts are built once.
+# Output: files/<board>/ per board, files/rootfs-<distro>/ per distro.
+# Builds both Alpine and Debian; DISTROS=alpine builds Alpine only.
 #
 # Image without 4G: sudo NO_MODEM=1 ./build.sh [board...]
 if [ -n "$1" ]; then
@@ -27,10 +27,15 @@ scripts/extract_fw.sh
 echo "\nCreate Alpine rootfs\n"
 scripts/alpine_rootfs.sh
 
+export DISTROS="${DISTROS:-alpine debian}"
+
 # takes its kernel from the Alpine rootfs
-echo "\nCreate Debian rootfs\n"
-scripts/debian_rootfs.sh
+case " ${DISTROS} " in
+    *" debian "*)
+        echo "\nCreate Debian rootfs\n"
+        scripts/debian_rootfs.sh
+        ;;
+esac
 
 echo "\nCreate images\n"
-DISTRO=alpine scripts/build_images.sh
-DISTRO=debian scripts/build_images.sh
+scripts/build_images.sh
