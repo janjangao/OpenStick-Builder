@@ -4,6 +4,9 @@
 
 export CHROOT=${CHROOT=$(pwd)/rootfs/alpine}
 export HOST_NAME=${HOST_NAME=openstick-alpine}
+# postmarketOS release, sets the kernel version: v24.12, v25.12, v26.06, ...
+export PMOS_RELEASE=${PMOS_RELEASE:-v26.06}
+
 # NO_MODEM=1 builds an image without 4G, for devices with a broken modem:
 # no modem packages, the modem is never started, and the hotspot does not
 # start on boot. Connect WiFi to an existing network with nmtui or nmcli.
@@ -12,14 +15,16 @@ if [ "${NO_MODEM}" = "1" ]; then
     MODEM_PKGS=""
     echo "Building without 4G (NO_MODEM=1)"
 else
-    MODEM_PKGS="modemmanager networkmanager-wwan rmtfs"
+    # rmtfs moved from the pmOS repository into Alpine with 3.24 (pmOS v26.06)
+    case "${PMOS_RELEASE}" in
+        v24.12|v25.06|v25.12) RMTFS_PKG="rmtfs@pmos" ;;
+        *)                    RMTFS_PKG="rmtfs" ;;
+    esac
+    MODEM_PKGS="modemmanager networkmanager-wwan ${RMTFS_PKG}"
 fi
 
-# postmarketOS release, sets the kernel version: v26.06, v26.12, edge, ...
-export PMOS_RELEASE=${PMOS_RELEASE:-v26.06}
-
 # The matching Alpine release is derived from it (override with RELEASE):
-#   v26.06 -> v3.24, v26.12 -> v3.25, ... edge -> edge
+#   v24.12 -> v3.21, v25.12 -> v3.23, v26.06 -> v3.24, ... edge -> edge
 if [ -z "${RELEASE}" ]; then
     case "${PMOS_RELEASE}" in
         edge)
@@ -30,8 +35,8 @@ if [ -z "${RELEASE}" ]; then
             mm=${PMOS_RELEASE#*.}
             minor=$(( (yy - 14) * 2 ))
             [ "${mm}" = "12" ] && minor=$(( minor + 1 ))
-            if [ "${minor}" -lt 24 ]; then
-                echo "postmarketOS releases before v26.06 are not supported: ${PMOS_RELEASE}" >&2
+            if [ "${minor}" -lt 21 ]; then
+                echo "postmarketOS releases before v24.12 are not supported: ${PMOS_RELEASE}" >&2
                 exit 1
             fi
             RELEASE=v3.${minor}
@@ -108,19 +113,47 @@ apk add --no-cache \
     wireless-regdb \
     ${MODEM_PKGS}
 "
-# Remove kernel modules a 4G stick never uses (about 4.4 MB):
+
+# Remove GI typelibs and the ebtables/arptables/ip6tables modules nothing
+# here uses (the hotspot has ipv6.method=disabled)
+rm -rf ${CHROOT}/usr/lib/girepository-1.0
+rm -f ${CHROOT}/usr/lib/xtables/libebt_* \
+      ${CHROOT}/usr/lib/xtables/libarp_* \
+      ${CHROOT}/usr/lib/xtables/libip6t_*
+
+# ModemManager plugins: the modem is part of the SoC, so only qcom-soc
+# (or generic as fallback) can ever match
+for p in ${CHROOT}/usr/lib/ModemManager/libmm-plugin-*.so; do
+    case "$p" in
+        *generic*|*qcom-soc*) ;;
+        *) rm -f "$p" ;;
+    esac
+done
+
+# Remove kernel modules a 4G stick never uses:
 #   fs/btrfs xfs f2fs ntfs3  root is ext4
 #   fs/smb                   CIFS
-#   drivers/gpu sound        no display, no audio
+#   drivers/gpu              no display
 #   drivers/hid              HID device drivers (HID core is built in)
 #   drivers/media/platform   Qualcomm camera and video codec; the rest of
 #                            drivers/media is kept for USB cameras (uvcvideo)
+#   drivers/input/touchscreen joystick, drivers/iio, net/can
+#                            no such hardware on these boards
+# sound/ keeps only core and usb (snd-usb-audio) for webcam microphones;
+# net/bluetooth stays, the SP970 uses wcn3660b (WiFi+BT) on a shared rootfs.
 # The find below removes the leftover modules that depend on these.
 KVER=$(cat ${CHROOT}/usr/share/kernel/*/kernel.release)
 KMOD=${CHROOT}/lib/modules/${KVER}/kernel
-for d in fs/btrfs fs/xfs fs/f2fs fs/ntfs3 fs/smb drivers/gpu drivers/hid sound \
-    drivers/media/platform drivers/media/cec; do
+for d in fs/btrfs fs/xfs fs/f2fs fs/ntfs3 fs/smb drivers/gpu drivers/hid \
+    drivers/media/platform drivers/media/cec \
+    drivers/input/touchscreen drivers/input/joystick drivers/iio net/can; do
     rm -rf ${KMOD}/${d}
+done
+for d in ${KMOD}/sound/*; do
+    case "$d" in
+        *sound/core|*sound/usb) ;;
+        *) rm -rf "$d" ;;
+    esac
 done
 find ${KMOD} \( -name 'hid-sensor-*' -o -name 'rtc-hid-sensor-time.*' -o -name 'leds-sgm3140.*' \
     -o -name 'usb_f_uvc.*' -o -name 'usb_f_midi.*' \
@@ -320,22 +353,7 @@ rm -f ${CHROOT}/etc/resolv.conf
 # The emulator is not part of the system
 rm -f ${CHROOT}/usr/bin/qemu-aarch64
 
-# Size report: makes slimming changes measurable and spots new targets
-echo "=== Alpine rootfs size report ==="
-(cd ${CHROOT} && du -sxh . && du -sxh * | sort -rh | head -12)
-# Drill into the three biggest top-level directories
-(cd ${CHROOT} && for d in $(du -sx * | sort -rn | head -3 | cut -f2); do
-    echo "--- $d ---"
-    du -xh --max-depth=2 "$d" | sort -rh | head -10
-done)
-# usr is the current anomaly (77M of 114M): directory structure plus the
-# biggest individual items, so loose files are named too
-(cd ${CHROOT} && du -xh --max-depth=2 usr | sort -rh | head -20)
-(cd ${CHROOT} && du -sxh usr/*/* 2>/dev/null | sort -rh | head -15)
-# Breakdowns of the usual suspects
-(cd ${CHROOT}
-    ls -lh boot || true
-    du -sxh lib/modules/*/kernel/* 2>/dev/null | sort -rh | head -12 || true
-    du -sxh lib/firmware/* 2>/dev/null | sort -rh | head -20 || true)
+# extlinux boots vmlinuz; the EFI image is only used for EFI boot
+rm -f ${CHROOT}/boot/linux.efi
 
 # ${CHROOT} is now the final rootfs; build_images.sh builds images from it

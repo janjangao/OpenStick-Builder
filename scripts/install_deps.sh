@@ -7,6 +7,7 @@ apt install -y \
     debian-archive-keyring \
     debootstrap \
     device-tree-compiler \
+    e2fsprogs \
     fdisk \
     gcc-aarch64-linux-gnu \
     gcc-arm-none-eabi \

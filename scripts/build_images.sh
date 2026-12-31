@@ -47,8 +47,7 @@ for distro in ${DISTROS}; do
     mkdir -p "${out}"
 
     truncate -s 1610612736 rootfs.raw
-    # -m 1: small root reserve; the 5% default serves no purpose here
-    # because everything runs as root
+    # -m 1: everything runs as root, the 5% reserve is wasted space
     mkfs.ext4 -q -m 1 rootfs.raw
     mount rootfs.raw mnt
     # /boot lives on its own partition; keep only an empty mount point here
@@ -74,12 +73,11 @@ for board in ${BOARDS}; do
     # boot image: only this board's dtb
     rm -f boot.raw
     truncate -s 67108864 boot.raw
-    # -m 0: no root reserve on the read-mostly boot partition
+    # -m 0: no root reserve on the boot partition
     mkfs.ext2 -q -m 0 boot.raw
     mount boot.raw mnt
     cp -a "${BOOT}/." mnt/
-    # extlinux boots vmlinuz; the EFI kernel, System.map and .config are
-    # never used at runtime, and the boot partition has a fixed 64 MB
+    # extlinux boots vmlinuz; the EFI kernel, System.map and .config are unused
     rm -f mnt/linux.efi
     find mnt -maxdepth 1 \( -name 'System.map*' -o -name 'config-*' \) -delete
     find mnt/dtbs -name '*.dtb' ! -name "msm8916-${board}.dtb" -delete

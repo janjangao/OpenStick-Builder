@@ -120,6 +120,18 @@
   git clone -b alpine https://github.com/kinsamanka/OpenStick-Builder.git
   cd OpenStick-Builder/
   ```
+#### 使用 Docker 构建
+macOS / Windows 无法直接运行脚本，可以改用容器构建：
+```shell
+docker build --platform linux/arm64 -t openstick-builder .
+docker run --privileged --rm -v "$PWD/out:/out" openstick-builder
+```
+- Apple Silicon 用 `--platform linux/arm64` 原生运行；x86 主机去掉这个参数，脚本会自动安装 qemu，速度慢一些
+- `--privileged` 是必需的，构建过程要 loop 挂载镜像文件
+- 型号和 `NO_MODEM` 的传法与本地一致：`docker run ... openstick-builder thwc-ufi003`，或加 `-e NO_MODEM=1`
+- 产物会复制到 `out/`。`files/` 在构建开始时会被清空，所以不挂载到那里
+- 产物属主是 root，需要时执行 `sudo chown -R $USER out`
+
 #### 快速构建
 - 构建
   ```shell

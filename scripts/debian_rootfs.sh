@@ -109,6 +109,44 @@ rm -rf /var/lib/apt/lists/*
 echo 'root:root' | chpasswd
 "
 
+# Remove GI typelibs and the ebtables/arptables/ip6tables modules nothing
+# here uses, same reasoning as in alpine_rootfs.sh
+rm -rf ${CHROOT}/usr/lib/girepository-1.0 ${CHROOT}/usr/lib/*/girepository-1.0
+rm -f ${CHROOT}/usr/lib/*/xtables/libebt_* \
+      ${CHROOT}/usr/lib/*/xtables/libarp_* \
+      ${CHROOT}/usr/lib/*/xtables/libip6t_*
+
+# ModemManager plugins: see alpine_rootfs.sh
+for p in ${CHROOT}/usr/lib/*/ModemManager/libmm-plugin-*.so; do
+    case "$p" in
+        *generic*|*qcom-soc*) ;;
+        *) rm -f "$p" ;;
+    esac
+done
+
+# udev hwdb: PCI/USB tables and input quirks no device here reads
+# (Alpine never installs it, eudev-hwids is an install_if subpackage)
+rm -rf ${CHROOT}/usr/lib/udev/hwdb.d
+rm -f ${CHROOT}/etc/udev/hwdb.bin ${CHROOT}/usr/lib/udev/hwdb.bin
+
+# gconv: UTF-8/16/32 and ISO-8859-1 are built into libc, so keep only the
+# Chinese charsets (GB18030 covers GBK/GB2312) and the UTF variants; the
+# cache resolves the surviving modules on its own
+for m in ${CHROOT}/usr/lib/*/gconv/*.so; do
+    case "$m" in
+        */UTF-*|*/GB18030*|*/BIG5*|*/ISO8859-1*) ;;
+        *) rm -f "$m" ;;
+    esac
+done
+
+# tzdata: everything runs on UTC, so keep a plain copy of the UTC table in
+# /etc/localtime and drop zoneinfo (~3 MB). Reinstall tzdata for local time.
+if [ -e ${CHROOT}/usr/share/zoneinfo/Etc/UTC ]; then
+    rm -f ${CHROOT}/etc/localtime
+    cp ${CHROOT}/usr/share/zoneinfo/Etc/UTC ${CHROOT}/etc/localtime
+fi
+rm -rf ${CHROOT}/usr/share/zoneinfo
+
 # Kernel, modules (already pruned by alpine_rootfs.sh) and dtbs
 cp -a ${ALPINE_ROOT}/boot/. ${CHROOT}/boot/
 mkdir -p ${CHROOT}/usr/lib/modules ${CHROOT}/usr/share/kernel
@@ -135,6 +173,16 @@ cat << 'EOF' > ${CHROOT}/etc/default/zram-swap
 ZRAM_SIZE=256M
 ZRAM_ALGO=zstd
 ZRAM_PRIORITY=100
+EOF
+
+# Keep the journal in RAM only, so it never touches the eMMC; RuntimeMaxUse
+# caps it (SystemMaxUse matters only if persistent logging is enabled later)
+mkdir -p ${CHROOT}/etc/systemd/journald.conf.d
+cat << 'EOF' > ${CHROOT}/etc/systemd/journald.conf.d/openstick.conf
+[Journal]
+Storage=volatile
+RuntimeMaxUse=16M
+SystemMaxUse=16M
 EOF
 
 chroot ${CHROOT} /bin/sh -e -c "
@@ -191,20 +239,5 @@ echo "/swapfile\tnone\tswap\tsw,pri=10,nofail\t0 0" >> ${CHROOT}/etc/fstab
 # Remove build-time leftovers
 umount_chroot
 rm -f ${CHROOT}/usr/sbin/policy-rc.d ${CHROOT}/etc/resolv.conf ${CHROOT}/usr/bin/qemu-aarch64
-
-# Size report: makes slimming changes measurable and spots new targets.
-# Kernel modules and firmware are covered by the Alpine report: Debian
-# copies both from there. The dpkg list is the Debian-specific lever.
-echo "=== Debian rootfs size report ==="
-(cd ${CHROOT} && du -sxh . && du -sxh * | sort -rh | head -12)
-# Drill into the three biggest top-level directories
-(cd ${CHROOT} && for d in $(du -sx * | sort -rn | head -3 | cut -f2); do
-    echo "--- $d ---"
-    du -xh --max-depth=2 "$d" | sort -rh | head -10
-done)
-ls -lh ${CHROOT}/boot
-# Biggest packages by installed size, read from the chroot's dpkg database
-dpkg-query --admindir=${CHROOT}/var/lib/dpkg -W -f='${Installed-Size}\t${Package}\n' \
-    2>/dev/null | sort -rn | head -15 || true
 
 # ${CHROOT} is now the final rootfs; build_images.sh builds images from it
